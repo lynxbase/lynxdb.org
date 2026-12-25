@@ -15,6 +15,7 @@ const SITE = 'https://lynxdb.org';
 
 // the page an address shows and its Markdown copy; null for files and for pages without a copy
 export function pageOf(pathname) {
+  pathname = pathname.replace(/^\/blog\/%40/, '/blog/@');
   if (pathname === '/') return { page: '/', markdown: '/index.md' };
   if (pathname === '/blog' || pathname === '/blog/') return { page: '/blog/', markdown: '/blog.md' };
   if (pathname.endsWith('.md')) return null;
@@ -24,6 +25,13 @@ export function pageOf(pathname) {
 
 const VARY = 'Accept, User-Agent';
 
+// Workers Static Assets redirects a literal @ to %40. Use the encoded key internally
+// so the public profile and its Markdown copy keep their canonical @ addresses.
+function assetURL(url) {
+  url.pathname = url.pathname.replace(/^\/blog\/@/, '/blog/%40');
+  return url;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -31,7 +39,7 @@ export default {
     const reason = page && (request.method === 'GET' || request.method === 'HEAD') ? markdownReason(request) : null;
 
     if (reason) {
-      const markdown = await env.ASSETS.fetch(new Request(new URL(page.markdown, url), { method: request.method }));
+      const markdown = await env.ASSETS.fetch(new Request(assetURL(new URL(page.markdown, url)), { method: request.method }));
       if (markdown.ok) {
         const response = new Response(markdown.body, markdown);
         response.headers.set('Content-Type', 'text/markdown; charset=utf-8');
@@ -42,6 +50,12 @@ export default {
       }
     }
 
+    if (url.pathname.startsWith('/blog/@') && (request.method === 'GET' || request.method === 'HEAD')) {
+      if (page && !url.pathname.endsWith('/')) {
+        return Response.redirect(new URL(page.page + url.search, url), 308);
+      }
+      request = new Request(assetURL(url), request);
+    }
     const asset = await env.ASSETS.fetch(request);
     if (!page) return asset;
     const response = new Response(asset.body, asset);

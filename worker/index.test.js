@@ -71,6 +71,8 @@ const FILES = {
   '/blog.md': ['# LynxDB blog', 'text/markdown'],
   '/blog/lynxdb-on-jsonbench/': ['<!doctype html><title>Post</title>', 'text/html'],
   '/blog/lynxdb-on-jsonbench.md': ['# Fourteen blocks of 61,246', 'text/markdown'],
+  '/blog/%40evgenii.orlov/': ['<title>Evgenii Orlov</title>', 'text/html'],
+  '/blog/%40evgenii.orlov.md': ['# Evgenii Orlov', 'text/markdown'],
   '/blog/feed.xml': ['<feed/>', 'application/xml'],
   '/blog/no-copy/': ['<!doctype html><title>No copy</title>', 'text/html'],
 };
@@ -83,6 +85,22 @@ const env = {
   },
 };
 const get = (path, headers) => worker.fetch(new Request(`https://lynxdb.org${path}`, { headers }), env);
+
+test('author URLs fetch encoded asset keys without exposing an asset redirect', async () => {
+  for (const prefix of ['@', '%40']) {
+    const path = '/blog/' + prefix + 'evgenii.orlov';
+    const html = await get(path + '/', { 'user-agent': UA.googlebot });
+    assert.equal(html.status, 200);
+    assert.match(html.headers.get('link'), /@evgenii\.orlov\.md>/);
+    assert.equal(await html.text(), '<title>Evgenii Orlov</title>');
+    const markdown = await get(path + '/', { accept: 'text/markdown' });
+    assert.equal(markdown.headers.get('link'), '<https://lynxdb.org/blog/@evgenii.orlov/>; rel="canonical"');
+    assert.equal(await markdown.text(), '# Evgenii Orlov');
+    assert.equal(await (await get(path + '.md')).text(), '# Evgenii Orlov');
+  }
+  const redirect = await get('/blog/@evgenii.orlov?ref=blog');
+  assert.equal(redirect.headers.get('location'), 'https://lynxdb.org/blog/@evgenii.orlov/?ref=blog');
+});
 
 test('an AI agent reads a blog page as Markdown at the page address', async () => {
   const response = await get('/blog/lynxdb-on-jsonbench/', { 'user-agent': UA.gptbot });
