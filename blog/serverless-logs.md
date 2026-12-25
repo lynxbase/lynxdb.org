@@ -10,8 +10,8 @@ A security engineer has a sample of denied requests from a gateway. The immediat
 
 Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start [LynxDB](https://lynxdb.org) where the data is accessible, read the necessary columns and exit. Here, **serverless** means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.
 
-![A lake query checks each object's identity, settles counts from metadata, selects pages or falls back to raw Parquet.](https://lynxdb.org/blog/serverless-logs/flow.svg)
-*One query can take different paths through files in the same prefix. A new file can contribute to the answer before its indexing event leaves the queue.*
+![Six indexed files contribute 300,000 rows and two raw files contribute 100,000 rows to the same query.](https://lynxdb.org/blog/serverless-logs/flow.svg)
+*Eight files were visible when the count started. Each tick inside a file represents one block. The two unindexed files contribute to the total immediately.*
 
 ## Check the question on four lines
 

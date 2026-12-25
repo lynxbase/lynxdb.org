@@ -10,8 +10,8 @@ A payment fails. The incident responder has a trace ID and needs the events on e
 
 We tested those two cases on one [LynxDB](https://lynxdb.org) server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.
 
-![S3 and hybrid paths from the write-ahead log to cached and remote parts](https://lynxdb.org/blog/s3-storage/flow.svg)
-*The write path determines how long the host must keep its disk. Once a part lives on S3, both modes can serve its ranges from the same cache.*
+![Five range requests fill the cache on a cold trace lookup. The next lookup reads from RAM.](https://lynxdb.org/blog/s3-storage/flow.svg)
+*One cold observation and the median of 15 warm lookups on an m7gd.2xlarge. The trace ID and the result are the same in both runs.*
 
 ## What survives loss of a host
 
@@ -192,6 +192,9 @@ Start with `lynxdb server --config hybrid.yaml` after saving this second file. I
 With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Closed partitions also qualify by age. The mover streams a part to S3, publishes the change in location and retires the local copy. Four closed days moved 54.05 MB in 0.905 seconds in our run. The current day stayed on NVMe.
 
 Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.
+
+![The late run touches part A. Part B keeps its ID and all 130,530 rows.](https://lynxdb.org/blog/s3-storage/ranges.svg)
+*The December 21 partition in the validation run. Widths illustrate key ranges and do not encode row counts.*
 
 Three cases matter when estimating rewrite cost.
 

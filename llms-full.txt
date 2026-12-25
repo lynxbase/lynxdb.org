@@ -243,8 +243,8 @@ A security engineer has a sample of denied requests from a gateway. The immediat
 
 Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start [LynxDB](https://lynxdb.org) where the data is accessible, read the necessary columns and exit. Here, **serverless** means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.
 
-![A lake query checks each object's identity, settles counts from metadata, selects pages or falls back to raw Parquet.](https://lynxdb.org/blog/serverless-logs/flow.svg)
-*One query can take different paths through files in the same prefix. A new file can contribute to the answer before its indexing event leaves the queue.*
+![Six indexed files contribute 300,000 rows and two raw files contribute 100,000 rows to the same query.](https://lynxdb.org/blog/serverless-logs/flow.svg)
+*Eight files were visible when the count started. Each tick inside a file represents one block. The two unindexed files contribute to the total immediately.*
 
 ## Check the question on four lines
 
@@ -487,8 +487,8 @@ A payment fails. The incident responder has a trace ID and needs the events on e
 
 We tested those two cases on one [LynxDB](https://lynxdb.org) server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.
 
-![S3 and hybrid paths from the write-ahead log to cached and remote parts](https://lynxdb.org/blog/s3-storage/flow.svg)
-*The write path determines how long the host must keep its disk. Once a part lives on S3, both modes can serve its ranges from the same cache.*
+![Five range requests fill the cache on a cold trace lookup. The next lookup reads from RAM.](https://lynxdb.org/blog/s3-storage/flow.svg)
+*One cold observation and the median of 15 warm lookups on an m7gd.2xlarge. The trace ID and the result are the same in both runs.*
 
 ## What survives loss of a host
 
@@ -670,6 +670,9 @@ With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Clos
 
 Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.
 
+![The late run touches part A. Part B keeps its ID and all 130,530 rows.](https://lynxdb.org/blog/s3-storage/ranges.svg)
+*The December 21 partition in the validation run. Widths illustrate key ranges and do not encode row counts.*
+
 Three cases matter when estimating rewrite cost.
 
 - A delta wholly in a gap can become its own part if large enough. A small one can merge with a neighbor.
@@ -715,8 +718,8 @@ A fraud investigator has a trace ID from a payment dispute. Last month's applica
 
 On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.
 
-![A trace lookup prunes 64 blocks and verifies one candidate. Five cold GETs fall to zero on a warm repeat.](https://lynxdb.org/blog/query-speed/flow.svg)
-*Each cell represents one block. The highlighted position is illustrative. The counts come from the server.*
+![Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs.](https://lynxdb.org/blog/query-speed/flow.svg)
+*Cold reads over 1,002,000 events on an m7gd.2xlarge. The highlighted positions are illustrative. The number of blocks and requests comes from the measurements.*
 
 ## What a negative probe proves
 
@@ -899,8 +902,8 @@ An investigator looking for a failed transaction needs the original log body, ev
 
 That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.
 
-![S3 sends a creation event to SQS. Workers write independent sidecars, then one flusher publishes their manifest before deleting messages.](https://lynxdb.org/blog/lake-indexing/flow.svg)
-*The default acknowledgement point is the successful update of CURRENT. Several workers can share one update.*
+![After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.](https://lynxdb.org/blog/lake-indexing/flow.svg)
+*With manifest acknowledgement, a worker can recover the missing manifest entry even after the first sidecar PUT succeeds.*
 
 ## One index per object revision
 

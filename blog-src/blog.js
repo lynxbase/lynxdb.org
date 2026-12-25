@@ -109,6 +109,39 @@ if (tables.length) { fit(); addEventListener('resize', fit, { passive: true }); 
   mark();
 })();
 
+// Keep labels readable on small screens. The expanded drawing can scroll
+// independently of the page, with the close button always in reach.
+for (const media of document.querySelectorAll('.figure__media:has(img[src="flow.svg"], img[src="ranges.svg"])')) {
+  const enlarge = document.createElement('button');
+  enlarge.type = 'button';
+  enlarge.textContent = 'Enlarge';
+  enlarge.className = 'flow-expand';
+  media.after(enlarge);
+  function openDrawing() {
+    const image = media.querySelector('img[data-theme-image="' + document.documentElement.dataset.theme + '"]');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'flow-detail';
+    dialog.setAttribute('aria-label', 'Expanded diagram');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.addEventListener('click', () => dialog.close());
+    const viewport = document.createElement('div');
+    viewport.tabIndex = 0;
+    const drawing = new Image();
+    drawing.alt = image.alt;
+    drawing.src = image.src.split('#')[0] + '#still';
+    viewport.append(drawing);
+    dialog.append(close, viewport);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    dialog.showModal();
+  }
+  media.addEventListener('click', openDrawing);
+  enlarge.addEventListener('click', openDrawing);
+}
+
 // Studio exports keep the fully labelled diagram at #still. Only the visible
 // theme plays, once per appearance. The SVG also respects reduced motion.
 for (const media of document.querySelectorAll('.figure__media:has(img[src="flow.svg"])')) {

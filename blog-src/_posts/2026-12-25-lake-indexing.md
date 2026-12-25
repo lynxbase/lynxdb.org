@@ -14,9 +14,9 @@ An investigator looking for a failed transaction needs the original log body, ev
 
 That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.
 
-![S3 sends a creation event to SQS. Workers write independent sidecars, then one flusher publishes their manifest before deleting messages.](flow.svg)
-![S3 sends a creation event to SQS. Workers write independent sidecars, then one flusher publishes their manifest before deleting messages.](flow-dark.svg)
-*The default acknowledgement point is the successful update of CURRENT. Several workers can share one update.*
+![After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.](flow.svg)
+![After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.](flow-dark.svg)
+*With manifest acknowledgement, a worker can recover the missing manifest entry even after the first sidecar PUT succeeds.*
 
 ## One index per object revision
 

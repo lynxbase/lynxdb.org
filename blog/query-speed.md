@@ -10,8 +10,8 @@ A fraud investigator has a trace ID from a payment dispute. Last month's applica
 
 On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.
 
-![A trace lookup prunes 64 blocks and verifies one candidate. Five cold GETs fall to zero on a warm repeat.](https://lynxdb.org/blog/query-speed/flow.svg)
-*Each cell represents one block. The highlighted position is illustrative. The counts come from the server.*
+![Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs.](https://lynxdb.org/blog/query-speed/flow.svg)
+*Cold reads over 1,002,000 events on an m7gd.2xlarge. The highlighted positions are illustrative. The number of blocks and requests comes from the measurements.*
 
 ## What a negative probe proves
 
