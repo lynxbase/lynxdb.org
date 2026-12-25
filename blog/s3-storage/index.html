@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta property="article:published_time" content="2026-12-25">
 <meta property="article:tag" content="Engine">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/s3-storage/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/s3-storage/#article","mainEntityOfPage":"https://lynxdb.org/blog/s3-storage/","headline":"Five S3 reads for a trace, zero on the second pass","description":"A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.","datePublished":"2026-12-25","author":[{"@type":"Organization","name":"LynxDB team"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/s3-storage/thumb.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/s3-storage/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/s3-storage/#article","mainEntityOfPage":"https://lynxdb.org/blog/s3-storage/","headline":"Five S3 reads for a trace, zero on the second pass","description":"A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/s3-storage/thumb.png"}</script>
 <link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f1f3ef">
 <link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
@@ -93,9 +93,9 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Engine</span></nav>
     <h1 class="post__title">Five S3 reads for a trace, zero on the second pass</h1>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
-<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>10 min read</span></p>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </header>
   <p class="post__lead">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
   <nav class="series" aria-label="LynxDB on S3">
@@ -115,7 +115,36 @@
   <article class="prose">
 <p>A payment fails. The incident responder has a trace ID and needs the events on either side of the failure. Keeping every day of telemetry on local disks buys a fast first lookup at the cost of provisioning for the entire retention period. Moving yesterday's logs to S3 changes two things. The first lookup can pay several network round trips. And when a shipper reconnects, its oldest events belong to a day the server has already moved.</p>
 <p>We tested those two cases on one <a href="https://lynxdb.org">LynxDB</a> server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.</p>
-<figure class="figure"><span class="figure__media"><img src="flow.svg" alt="Five range requests fill the cache on a cold trace lookup. The next lookup reads from RAM." width="800" height="538" loading="lazy" decoding="async" data-theme-image="light"><img src="flow-dark.svg" alt="Five range requests fill the cache on a cold trace lookup. The next lookup reads from RAM." width="800" height="538" loading="lazy" decoding="async" data-theme-image="dark"></span><figcaption>One cold observation and the median of 15 warm lookups on an m7gd.2xlarge. The trace ID and the result are the same in both runs.</figcaption></figure>
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-head"><b>Two reads of the same trace ID</b><span>1 of 65 blocks survives</span></div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Empty cache</b><span>L1 miss, L2 miss</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>S3 range reads</b><span>5 GETs, 367.8 KB</span><em>Fill both cache tiers</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Verify the candidate</b><span>123.85 ms cold</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Warm cache</b><span>L1 hit</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box is-none"><b>No remote reads</b><span>0 GETs, 0 B</span><em>Serve the ranges from RAM</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Verify the candidate</b><span>0.84 ms median</span></div>
+</div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Time to return the matching row</b><span>milliseconds</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Cold</span><span class="fig-track"><i style="--w: 96.76%"></i></span><b>123.85 ms</b></li>
+<li class="fig-bar is-lx"><span>Warm</span><span class="fig-track"><i style="--w: 0.66%"></i></span><b>0.84 ms</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">32</i><i style="--x: 50%">64</i><i style="--x: 75%">96</i><i style="--x: 100%">128</i></span></div>
+</div>
+</div>
+<figcaption>An equality lookup over 1,002,000 events on an m7gd.2xlarge. The cold run fetched 367.8 KB. The warm time is the median of 15 repetitions with the result cache off.</figcaption>
+</figure>
 <h2 id="what-survives-loss-of-a-host" tabindex="-1"><a class="heading-link" href="#what-survives-loss-of-a-host">What survives loss of a host</a></h2>
 <p>A part is an immutable file of sorted rows in LynxDB's LXPT format. A manifest identifies the parts a reader should see. Uploading a part and publishing it are separate operations. Between accepting a batch and committing the parts that contain it, the writer needs a way to replay the batch.</p>
 <p>We sent the same million OpenTelemetry events in eight concurrent NDJSON streams, 333.12 MB on the wire. The December 25 run used an m7gd.2xlarge in eu-north-1b with eight Graviton3 vCPUs, NEON, 32 GiB of RAM, 442 GiB of XFS instance-store NVMe and an S3 gateway endpoint. The baseline was build 26.12.4.43+78.g0d26260, Go 1.27.5 with SIMD enabled. Sizes transferred are decimal, memory limits are binary. The experiment also included a patched build for tiering diagnostics.</p>
@@ -280,7 +309,26 @@ lynxdb ingest events.ndjson <span class="token parameter variable">--index</span
 <p>Start with <code>lynxdb server --config hybrid.yaml</code> after saving this second file. Ingest a file spanning several previous UTC days with <code>lynxdb ingest history.ndjson --index otel_hybrid</code>. Include an ISO timestamp in <code class="nowrap">_time</code> on each row. Once the parts move, send another file with timestamps confined to the first few minutes of the earliest day.</p>
 <p>With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Closed partitions also qualify by age. The mover streams a part to S3, publishes the change in location and retires the local copy. Four closed days moved 54.05 MB in 0.905 seconds in our run. The current day stayed on NVMe.</p>
 <p>Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.</p>
-<figure class="figure"><span class="figure__media"><img src="ranges.svg" alt="The late run touches part A. Part B keeps its ID and all 130,530 rows." width="800" height="452" loading="lazy" decoding="async" data-theme-image="light"><img src="ranges-dark.svg" alt="The late run touches part A. Part B keeps its ID and all 130,530 rows." width="800" height="452" loading="lazy" decoding="async" data-theme-image="dark"></span><figcaption>The December 21 partition in the validation run. Widths illustrate key ranges and do not encode row counts.</figcaption></figure>
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-head"><b>Which cold parts change?</b><span>cold_recompact</span></div>
+<div class="fig-ladder">
+<div class="fig-ladder__head">Overlapping range</div>
+<div class="fig-ladder__head">Disjoint range</div>
+<div class="fig-box"><b>Part …RYE53</b><span>plus a late run</span><em>…001d</em></div>
+<div class="fig-box"><b>Part …Q39CN</b><span>130,530 rows</span><em>4.8 MB</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Merge</b><span>Read and rewrite</span></div>
+<div class="fig-box is-none"><b>Skip</b><span>Keep the same ID</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Part …G0ZP</b><span>134,970 rows</span><em>5.0 MB</em></div>
+<div class="fig-box"><b>Part …Q39CN</b><span>130,530 rows</span><em>4.8 MB</em></div>
+</div>
+</div>
+<figcaption>The December 21 partition after late events arrived. The merge took 197 ms and left the second part in place. The abbreviated part IDs show which file changed.</figcaption>
+</figure>
 <p>Three cases matter when estimating rewrite cost.</p>
 <ul>
 <li>A delta wholly in a gap can become its own part if large enough. A small one can merge with a neighbor.</li>
@@ -313,7 +361,7 @@ lynxdb ingest events.ndjson <span class="token parameter variable">--index</span
     <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
     <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
@@ -324,7 +372,7 @@ lynxdb ingest events.ndjson <span class="token parameter variable">--index</span
     <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
     <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
   </div>
@@ -335,7 +383,7 @@ lynxdb ingest events.ndjson <span class="token parameter variable">--index</span
     <h2 class="card-post__title"><a href="../query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
     <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>

@@ -2,7 +2,7 @@ Source: https://lynxdb.org/blog/serverless-logs/
 
 # When should a log query outlive its process?
 
-LynxDB team · 25 December 2026 · 8 min read
+Evgenii Orlov · 25 December 2026 · 8 min read
 
 A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
 
@@ -10,8 +10,18 @@ A security engineer has a sample of denied requests from a gateway. The immediat
 
 Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start [LynxDB](https://lynxdb.org) where the data is accessible, read the necessary columns and exit. Here, **serverless** means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.
 
-![Six indexed files contribute 300,000 rows and two raw files contribute 100,000 rows to the same query.](https://lynxdb.org/blog/serverless-logs/flow.svg)
-*Eight files were visible when the count started. Each tick inside a file represents one block. The two unindexed files contribute to the total immediately.*
+**Eight files visible to one query** (32 blocks)
+
+*   24 from metadata
+*   8 from Parquet
+
+**Tier 0 · sidecar counts**: 0 Parquet GETs; 300,000 rows
+
+**Tier 2 · raw scan**: 2 Parquet GETs; 100,000 rows
+
+**Combined count**: 300,000 + 100,000 = 400,000 rows
+
+_A count while files were landing. Each square is one block. The eight files in the listing had 50,000 rows each. The two files still waiting for indexes contributed 100,000 rows._
 
 ## Check the question on four lines
 
@@ -160,6 +170,20 @@ The December 25 AWS run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 
 | Trace lookup, raw | 515.59 / 532.32 | 335.12 / 398.61 | 80 | 0 |
 | Trace lookup, S3 | 713.52 / 728.98 | 265.40 / 280.67 | 81 | 40 |
 | Trace lookup, NVMe | 448.51 / 477.66 | 199.04 / 216.63 | 81 | 0 |
+
+**Count all rows** (cold, milliseconds)
+
+*   Raw: 164.58 ms (20 Parquet GETs)
+*   S3 index: 243.54 ms (0 Parquet GETs)
+*   Local index: 92.73 ms (0 Parquet GETs)
+
+**Find a trace ID** (cold, milliseconds)
+
+*   Raw: 515.59 ms (80 Parquet GETs)
+*   S3 index: 713.52 ms (81 Parquet GETs)
+*   Local index: 448.51 ms (81 Parquet GETs)
+
+_Median CLI time over seven runs on an m7gd.2xlarge, one million OTel rows in 20 files. The count used only metadata with an index. The trace search still needed Parquet pages._
 
 For the trace lookup the remote index cut Parquet traffic from 59.34 MB to 43.11 MB. It added 40 cold sidecar GETs. Those fell to zero on the warm run. The indexed lookup went from losing by 198 ms cold to winning by 70 ms warm. Even the raw query improved with the disk cache. None of the count variants improved.
 

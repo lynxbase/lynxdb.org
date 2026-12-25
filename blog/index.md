@@ -10,25 +10,25 @@ Querying logs with LynxDB, how its engine reads them, and what each release chan
 
 A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
 
-LynxDB team · 25 December 2026 · 10 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 ## [When can a Parquet indexer delete an SQS message?](https://lynxdb.org/blog/lake-indexing/)
 
 We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 ## [When should a log query outlive its process?](https://lynxdb.org/blog/serverless-logs/)
 
 A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
 
-LynxDB team · 25 December 2026 · 8 min read
+Evgenii Orlov · 25 December 2026 · 8 min read
 
 ## [What lets a trace lookup skip 64 of 65 blocks?](https://lynxdb.org/blog/query-speed/)
 
 One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 ## [Twenty-eight bytes from the end: inside the LynxDB engine](https://lynxdb.org/blog/inside-the-lynxdb-engine/)
 

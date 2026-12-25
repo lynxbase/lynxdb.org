@@ -3,7 +3,7 @@ layout: post
 seriesPart: 4
 seriesLabel: Query speed
 title: "What lets a trace lookup skip 64 of 65 blocks?"
-authors: ["LynxDB team"]
+authors: ["Evgenii Orlov"]
 thumb: thumb.png
 image: thumb.png
 excerpt: "One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page."
@@ -14,9 +14,29 @@ A fraud investigator has a trace ID from a payment dispute. Last month's applica
 
 On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.
 
-![Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs.](flow.svg)
-![Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs.](flow-dark.svg)
-*Cold reads over 1,002,000 events on an m7gd.2xlarge. The highlighted positions are illustrative. The number of blocks and requests comes from the measurements.*
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Exact trace ID</b><span>64 pruned, 1 scanned</span></div>
+<div class="fig-strip is-dense" aria-hidden="true" style="--cols:65"><div class="fig-blocks"><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Two substring patterns</b><span>63 pruned, 2 scanned</span></div>
+<div class="fig-strip is-dense" aria-hidden="true" style="--cols:65"><div class="fig-blocks"><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+</div>
+<ul class="fig-legend is-row"><li><i class="is-skip"></i>Block pruned</li><li><i class="is-read"></i>Rows checked</li></ul>
+<div class="fig-group">
+<div class="fig-head"><b>S3 range requests</b><span>cold cache</span></div>
+<ol class="fig-bars has-notes">
+<li class="fig-bar is-lx"><span>Trace ID</span><span class="fig-track"><i style="--w: 6.25%"></i></span><b>5 GETs</b><small>367.8 KB</small></li>
+<li class="fig-bar"><span>Substrings</span><span class="fig-track"><i style="--w: 43.75%"></i></span><b>35 GETs</b><small>2.29 MB</small></li>
+<li class="fig-bar"><span>Group by</span><span class="fig-track"><i style="--w: 93.75%"></i></span><b>75 GETs</b><small>20.55 MB</small></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">20</i><i style="--x: 50%">40</i><i style="--x: 75%">60</i><i style="--x: 100%">80</i></span></div>
+</div>
+</div>
+<figcaption>One square per block, shown in schematic order. The three queries ran cold over the same 1,002,000 events on an m7gd.2xlarge. One extra block in the substring search coincided with 30 extra requests.</figcaption>
+</figure>
 
 ## What a negative probe proves
 

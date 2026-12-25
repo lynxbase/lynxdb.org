@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "When should a log query outlive its process?"
-authors: ["LynxDB team"]
+authors: ["Evgenii Orlov"]
 seriesPart: 3
 seriesLabel: Serverless
 thumb: thumb.png
@@ -14,9 +14,23 @@ A security engineer has a sample of denied requests from a gateway. The immediat
 
 Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start [LynxDB](https://lynxdb.org) where the data is accessible, read the necessary columns and exit. Here, **serverless** means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.
 
-![Six indexed files contribute 300,000 rows and two raw files contribute 100,000 rows to the same query.](flow.svg)
-![Six indexed files contribute 300,000 rows and two raw files contribute 100,000 rows to the same query.](flow-dark.svg)
-*Eight files were visible when the count started. Each tick inside a file represents one block. The two unindexed files contribute to the total immediately.*
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Eight files visible to one query</b><span>32 blocks</span></div>
+<div class="fig-strip" aria-hidden="true" style="--cols:32"><div class="fig-ranges is-over"><span style="--c:1;--n:24">6 indexed files</span><span style="--c:25;--n:8">2 raw</span></div><div class="fig-blocks"><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i></div></div>
+<ul class="fig-legend is-row"><li><i class="is-meta"></i>24 from metadata</li><li><i class="is-read"></i>8 from Parquet</li></ul>
+</div>
+<div class="fig-cols">
+<div class="fig-box"><b>Tier 0 · sidecar counts</b><span>0 Parquet GETs</span><em>300,000 rows</em></div>
+<div class="fig-box"><b>Tier 2 · raw scan</b><span>2 Parquet GETs</span><em>100,000 rows</em></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Combined count</b><span>300,000 + 100,000 = 400,000 rows</span></div>
+</div>
+</div>
+<figcaption>A count while files were landing. Each square is one block. The eight files in the listing had 50,000 rows each. The two files still waiting for indexes contributed 100,000 rows.</figcaption>
+</figure>
 
 ## Check the question on four lines
 
@@ -165,6 +179,30 @@ The December 25 AWS run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 
 | Trace lookup, raw | 515.59 / 532.32 | 335.12 / 398.61 | 80 | 0 |
 | Trace lookup, S3 | 713.52 / 728.98 | 265.40 / 280.67 | 81 | 40 |
 | Trace lookup, NVMe | 448.51 / 477.66 | 199.04 / 216.63 | 81 | 0 |
+
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Count all rows</b><span>cold, milliseconds</span></div>
+<ol class="fig-bars has-notes">
+<li class="fig-bar"><span>Raw</span><span class="fig-track"><i style="--w: 20.57%"></i></span><b>164.58 ms</b><small>20 Parquet GETs</small></li>
+<li class="fig-bar"><span>S3 index</span><span class="fig-track"><i style="--w: 30.44%"></i></span><b>243.54 ms</b><small>0 Parquet GETs</small></li>
+<li class="fig-bar is-lx"><span>Local index</span><span class="fig-track"><i style="--w: 11.59%"></i></span><b>92.73 ms</b><small>0 Parquet GETs</small></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">200</i><i style="--x: 50%">400</i><i style="--x: 75%">600</i><i style="--x: 100%">800</i></span></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Find a trace ID</b><span>cold, milliseconds</span></div>
+<ol class="fig-bars has-notes">
+<li class="fig-bar"><span>Raw</span><span class="fig-track"><i style="--w: 64.45%"></i></span><b>515.59 ms</b><small>80 Parquet GETs</small></li>
+<li class="fig-bar"><span>S3 index</span><span class="fig-track"><i style="--w: 89.19%"></i></span><b>713.52 ms</b><small>81 Parquet GETs</small></li>
+<li class="fig-bar is-lx"><span>Local index</span><span class="fig-track"><i style="--w: 56.06%"></i></span><b>448.51 ms</b><small>81 Parquet GETs</small></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">200</i><i style="--x: 50%">400</i><i style="--x: 75%">600</i><i style="--x: 100%">800</i></span></div>
+</div>
+</div>
+<figcaption>Median CLI time over seven runs on an m7gd.2xlarge, one million OTel rows in 20 files. The count used only metadata with an index. The trace search still needed Parquet pages.</figcaption>
+</figure>
 
 For the trace lookup the remote index cut Parquet traffic from 59.34 MB to 43.11 MB. It added 40 cold sidecar GETs. Those fell to zero on the warm run. The indexed lookup went from losing by 198 ms cold to winning by 70 ms warm. Even the raw query improved with the disk cache. None of the count variants improved.
 

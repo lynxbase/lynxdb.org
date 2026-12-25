@@ -2,7 +2,7 @@ Source: https://lynxdb.org/blog/query-speed/
 
 # What lets a trace lookup skip 64 of 65 blocks?
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
 
@@ -10,8 +10,20 @@ A fraud investigator has a trace ID from a payment dispute. Last month's applica
 
 On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.
 
-![Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs.](https://lynxdb.org/blog/query-speed/flow.svg)
-*Cold reads over 1,002,000 events on an m7gd.2xlarge. The highlighted positions are illustrative. The number of blocks and requests comes from the measurements.*
+**Exact trace ID** (64 pruned, 1 scanned)
+
+**Two substring patterns** (63 pruned, 2 scanned)
+
+*   Block pruned
+*   Rows checked
+
+**S3 range requests** (cold cache)
+
+*   Trace ID: 5 GETs (367.8 KB)
+*   Substrings: 35 GETs (2.29 MB)
+*   Group by: 75 GETs (20.55 MB)
+
+_One square per block, shown in schematic order. The three queries ran cold over the same 1,002,000 events on an m7gd.2xlarge. One extra block in the substring search coincided with 30 extra requests._
 
 ## What a negative probe proves
 

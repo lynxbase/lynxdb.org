@@ -3,7 +3,7 @@ layout: post
 seriesPart: 2
 seriesLabel: Indexing
 title: "When can a Parquet indexer delete an SQS message?"
-authors: ["LynxDB team"]
+authors: ["Evgenii Orlov"]
 thumb: thumb.png
 image: thumb.png
 excerpt: "We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means."
@@ -14,9 +14,35 @@ An investigator looking for a failed transaction needs the original log body, ev
 
 That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.
 
-![After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.](flow.svg)
-![After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.](flow-dark.svg)
-*With manifest acknowledgement, a worker can recover the missing manifest entry even after the first sidecar PUT succeeds.*
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-head"><b>A crash between two writes</b><span>40 Parquet objects</span></div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Sidecars written to S3</b><span>40 conditional PUTs succeeded. CURRENT still points to the old snapshot.</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-dash">
+<div class="fig-dash__label">Worker killed before manifest publication</div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>ack_mode = manifest</b><span>Receipts held by worker</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>SQS redelivery</b><span>40 retries find existing keys</span><em>40 HTTP 412 responses</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Publish CURRENT</b><span>40 manifest entries</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>ack_mode = sidecar</b><span>Receipts already deleted</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Backfill</b><span>Recover existing sidecars</span><em>0 source GETs</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Publish CURRENT</b><span>40 manifest entries</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<figcaption>Two crash tests on the validation build, each with 40 SQS messages. Both recovered every entry. Only the early acknowledgement path required a backfill.</figcaption>
+</figure>
 
 ## One index per object revision
 
@@ -241,6 +267,30 @@ We ran the burst in Stockholm on December 25, 2026 on one `m7gd.2xlarge` with ei
 | Source GETs | 4,000 | 2,000 | 2,000 |
 | Manifest snapshots | 88 | 17 | 9 |
 | SQS delete calls | 2,000 | about 201 | about 201 |
+
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Sidecars written during the burst</b><span>files per second</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Baseline, 16</span><span class="fig-track"><i style="--w: 21.63%"></i></span><b>86.53</b></li>
+<li class="fig-bar"><span>Patched, 16</span><span class="fig-track"><i style="--w: 44.82%"></i></span><b>179.29</b></li>
+<li class="fig-bar is-lx"><span>Patched, 32</span><span class="fig-track"><i style="--w: 90.66%"></i></span><b>362.62</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">100</i><i style="--x: 50%">200</i><i style="--x: 75%">300</i><i style="--x: 100%">400</i></span></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Time until all entries were published</b><span>seconds</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Baseline, 16</span><span class="fig-track"><i style="--w: 97.36%"></i></span><b>23.367 s</b></li>
+<li class="fig-bar"><span>Patched, 16</span><span class="fig-track"><i style="--w: 63.73%"></i></span><b>15.295 s</b></li>
+<li class="fig-bar is-lx"><span>Patched, 32</span><span class="fig-track"><i style="--w: 42.76%"></i></span><b>10.263 s</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">6</i><i style="--x: 50%">12</i><i style="--x: 75%">18</i><i style="--x: 100%">24</i></span></div>
+</div>
+</div>
+<figcaption>The same 2,000 files, 235 MB of compressed Parquet, on one m7gd.2xlarge. The first two runs used a 128-entry flush threshold. The 32-worker run used 256.</figcaption>
+</figure>
 
 At fixed concurrency, throughput doubled. Reusing the footer buffer halved the measured source requests. Moving manifest publication off the workers let a background loop combine pending entries while workers started the next file. Cumulative mutex delay fell from 118,960 ms to 34.02 ms. The first number exceeds wall time because multiple goroutines waited together.
 

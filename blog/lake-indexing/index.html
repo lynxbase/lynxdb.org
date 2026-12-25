@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta property="article:published_time" content="2026-12-25">
 <meta property="article:tag" content="Storage">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/lake-indexing/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/lake-indexing/#article","mainEntityOfPage":"https://lynxdb.org/blog/lake-indexing/","headline":"When can a Parquet indexer delete an SQS message?","description":"We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.","datePublished":"2026-12-25","author":[{"@type":"Organization","name":"LynxDB team"}],"keywords":["Storage"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/lake-indexing/thumb.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/lake-indexing/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/lake-indexing/#article","mainEntityOfPage":"https://lynxdb.org/blog/lake-indexing/","headline":"When can a Parquet indexer delete an SQS message?","description":"We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov"}],"keywords":["Storage"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/lake-indexing/thumb.png"}</script>
 <link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f1f3ef">
 <link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
@@ -93,7 +93,7 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Storage</span></nav>
     <h1 class="post__title">When can a Parquet indexer delete an SQS message?</h1>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </header>
@@ -115,7 +115,35 @@
   <article class="prose">
 <p>An investigator looking for a failed transaction needs the original log body, even if nobody has searched that month's archive since it landed. Copying every Parquet row into a second database buys a faster search at the price of another ingest pipeline and another retention policy. We kept the original S3 objects and gave the indexer permission to write only under a separate prefix.</p>
 <p>That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.</p>
-<figure class="figure"><span class="figure__media"><img src="flow.svg" alt="After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message." width="800" height="570" loading="lazy" decoding="async" data-theme-image="light"><img src="flow-dark.svg" alt="After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message." width="800" height="570" loading="lazy" decoding="async" data-theme-image="dark"></span><figcaption>With manifest acknowledgement, a worker can recover the missing manifest entry even after the first sidecar PUT succeeds.</figcaption></figure>
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-head"><b>A crash between two writes</b><span>40 Parquet objects</span></div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Sidecars written to S3</b><span>40 conditional PUTs succeeded. CURRENT still points to the old snapshot.</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-dash">
+<div class="fig-dash__label">Worker killed before manifest publication</div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>ack_mode = manifest</b><span>Receipts held by worker</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>SQS redelivery</b><span>40 retries find existing keys</span><em>40 HTTP 412 responses</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Publish CURRENT</b><span>40 manifest entries</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>ack_mode = sidecar</b><span>Receipts already deleted</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Backfill</b><span>Recover existing sidecars</span><em>0 source GETs</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Publish CURRENT</b><span>40 manifest entries</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<figcaption>Two crash tests on the validation build, each with 40 SQS messages. Both recovered every entry. Only the early acknowledgement path required a backfill.</figcaption>
+</figure>
 <h2 id="one-index-per-object-revision" tabindex="-1"><a class="heading-link" href="#one-index-per-object-revision">One index per object revision</a></h2>
 <p>Take a producer that closes a file every few seconds. S3 delivers an object-created event. LynxDB decodes the bucket and key, checks the configured source prefix and resolves the size and ETag. If the event already supplies both, the worker can avoid a metadata request. The key alone would be unsafe. A compactor can replace the object between notification and consumption.</p>
 <p>The worker starts at the end of the file. It reads up to 128 KiB to find the Parquet footer and uses the schema and column offsets there to plan the forward read. The validation build retains those bytes. If the whole object fits, the decoder already has its input. On a larger file, read-ahead stops where the saved tail begins. Every ranged read carries an <code class="nowrap">If-Match</code> condition on the source ETag.</p>
@@ -341,6 +369,29 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
 </tr>
 </tbody>
 </table></div>
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Sidecars written during the burst</b><span>files per second</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Baseline, 16</span><span class="fig-track"><i style="--w: 21.63%"></i></span><b>86.53</b></li>
+<li class="fig-bar"><span>Patched, 16</span><span class="fig-track"><i style="--w: 44.82%"></i></span><b>179.29</b></li>
+<li class="fig-bar is-lx"><span>Patched, 32</span><span class="fig-track"><i style="--w: 90.66%"></i></span><b>362.62</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">100</i><i style="--x: 50%">200</i><i style="--x: 75%">300</i><i style="--x: 100%">400</i></span></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Time until all entries were published</b><span>seconds</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Baseline, 16</span><span class="fig-track"><i style="--w: 97.36%"></i></span><b>23.367 s</b></li>
+<li class="fig-bar"><span>Patched, 16</span><span class="fig-track"><i style="--w: 63.73%"></i></span><b>15.295 s</b></li>
+<li class="fig-bar is-lx"><span>Patched, 32</span><span class="fig-track"><i style="--w: 42.76%"></i></span><b>10.263 s</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">6</i><i style="--x: 50%">12</i><i style="--x: 75%">18</i><i style="--x: 100%">24</i></span></div>
+</div>
+</div>
+<figcaption>The same 2,000 files, 235 MB of compressed Parquet, on one m7gd.2xlarge. The first two runs used a 128-entry flush threshold. The 32-worker run used 256.</figcaption>
+</figure>
 <p>At fixed concurrency, throughput doubled. Reusing the footer buffer halved the measured source requests. Moving manifest publication off the workers let a background loop combine pending entries while workers started the next file. Cumulative mutex delay fell from 118,960 ms to 34.02 ms. The first number exceeds wall time because multiple goroutines waited together.</p>
 <p>At 32 workers the final partial batch waited for the five-second flush timer. Measured through durable publication the rate was <strong>194.9 files/s</strong>. Use that number to estimate the time to finish a finite backlog. Use the active rate to estimate instance time only if work keeps arriving.</p>
 <p>At the run's rates, scaling the patched request counts to 100,000 files gives 100,450 S3 reads at $0.0004 per thousand, 100,900 writes at $0.005 per thousand and about 20,250 SQS consumer calls at $0.40 per million. The sum is <strong>$0.5528 in API charges</strong>. At $0.4536 per instance-hour, 276 seconds of active compute adds about $0.0347, bringing the projection to <strong>$0.5875</strong>. It excludes producer sends, idle time, storage and subsequent queries.</p>
@@ -358,9 +409,9 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
     <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
-<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>10 min read</span></p>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
 </article>
 <article class="card-post">
@@ -369,7 +420,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
     <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
   </div>
@@ -380,7 +431,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
     <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>

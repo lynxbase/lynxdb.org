@@ -2,7 +2,7 @@ Source: https://lynxdb.org/blog/lake-indexing/
 
 # When can a Parquet indexer delete an SQS message?
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
 
@@ -10,8 +10,25 @@ An investigator looking for a failed transaction needs the original log body, ev
 
 That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.
 
-![After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.](https://lynxdb.org/blog/lake-indexing/flow.svg)
-*With manifest acknowledgement, a worker can recover the missing manifest entry even after the first sidecar PUT succeeds.*
+**A crash between two writes** (40 Parquet objects)
+
+**Sidecars written to S3**: 40 conditional PUTs succeeded. CURRENT still points to the old snapshot.
+
+Worker killed before manifest publication
+
+**ack\_mode = manifest**: Receipts held by worker
+
+**SQS redelivery**: 40 retries find existing keys; 40 HTTP 412 responses
+
+**Publish CURRENT**: 40 manifest entries
+
+**ack\_mode = sidecar**: Receipts already deleted
+
+**Backfill**: Recover existing sidecars; 0 source GETs
+
+**Publish CURRENT**: 40 manifest entries
+
+_Two crash tests on the validation build, each with 40 SQS messages. Both recovered every entry. Only the early acknowledgement path required a backfill._
 
 ## One index per object revision
 
@@ -236,6 +253,20 @@ We ran the burst in Stockholm on December 25, 2026 on one `m7gd.2xlarge` with ei
 | Source GETs | 4,000 | 2,000 | 2,000 |
 | Manifest snapshots | 88 | 17 | 9 |
 | SQS delete calls | 2,000 | about 201 | about 201 |
+
+**Sidecars written during the burst** (files per second)
+
+*   Baseline, 16: 86.53
+*   Patched, 16: 179.29
+*   Patched, 32: 362.62
+
+**Time until all entries were published** (seconds)
+
+*   Baseline, 16: 23.367 s
+*   Patched, 16: 15.295 s
+*   Patched, 32: 10.263 s
+
+_The same 2,000 files, 235 MB of compressed Parquet, on one m7gd.2xlarge. The first two runs used a 128-entry flush threshold. The 32-worker run used 256._
 
 At fixed concurrency, throughput doubled. Reusing the footer buffer halved the measured source requests. Moving manifest publication off the workers let a background loop combine pending entries while workers started the next file. Cumulative mutex delay fell from 118,960 ms to 34.02 ms. The first number exceeds wall time because multiple goroutines waited together.
 

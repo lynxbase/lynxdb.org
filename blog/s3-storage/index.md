@@ -2,7 +2,7 @@ Source: https://lynxdb.org/blog/s3-storage/
 
 # Five S3 reads for a trace, zero on the second pass
 
-LynxDB team · 25 December 2026 · 10 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
 
@@ -10,8 +10,26 @@ A payment fails. The incident responder has a trace ID and needs the events on e
 
 We tested those two cases on one [LynxDB](https://lynxdb.org) server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.
 
-![Five range requests fill the cache on a cold trace lookup. The next lookup reads from RAM.](https://lynxdb.org/blog/s3-storage/flow.svg)
-*One cold observation and the median of 15 warm lookups on an m7gd.2xlarge. The trace ID and the result are the same in both runs.*
+**Two reads of the same trace ID** (1 of 65 blocks survives)
+
+**Empty cache**: L1 miss, L2 miss
+
+**S3 range reads**: 5 GETs, 367.8 KB; Fill both cache tiers
+
+**Verify the candidate**: 123.85 ms cold
+
+**Warm cache**: L1 hit
+
+**No remote reads**: 0 GETs, 0 B; Serve the ranges from RAM
+
+**Verify the candidate**: 0.84 ms median
+
+**Time to return the matching row** (milliseconds)
+
+*   Cold: 123.85 ms
+*   Warm: 0.84 ms
+
+_An equality lookup over 1,002,000 events on an m7gd.2xlarge. The cold run fetched 367.8 KB. The warm time is the median of 15 repetitions with the result cache off._
 
 ## What survives loss of a host
 
@@ -193,8 +211,25 @@ With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Clos
 
 Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.
 
-![The late run touches part A. Part B keeps its ID and all 130,530 rows.](https://lynxdb.org/blog/s3-storage/ranges.svg)
-*The December 21 partition in the validation run. Widths illustrate key ranges and do not encode row counts.*
+**Which cold parts change?** (cold\_recompact)
+
+Overlapping range
+
+Disjoint range
+
+**Part …RYE53**: plus a late run; …001d
+
+**Part …Q39CN**: 130,530 rows; 4.8 MB
+
+**Merge**: Read and rewrite
+
+**Skip**: Keep the same ID
+
+**Part …G0ZP**: 134,970 rows; 5.0 MB
+
+**Part …Q39CN**: 130,530 rows; 4.8 MB
+
+_The December 21 partition after late events arrived. The merge took 197 ms and left the second part in place. The abbreviated part IDs show which file changed._
 
 Three cases matter when estimating rewrite cost.
 

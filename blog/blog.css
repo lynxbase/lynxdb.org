@@ -436,6 +436,8 @@ html[data-theme="dark"] .fig { --fig-ink: #e4e7e2; --fig-line: #616760; --fig-me
   .fig-bars.has-notes > .fig-bar, .fig-bars.has-notes + .fig-axis { grid-template-columns: var(--fig-label) minmax(0, 1fr) var(--fig-value); }
   .fig-bars.has-notes > .fig-bar > small { grid-column: 2 / -1; margin: -3px 0 6px; }
   .fig-strip > div { column-gap: 2px; }
+  .fig-strip.is-dense .fig-blocks { column-gap: 1px; }
+  .fig-strip.is-dense .fig-blocks > i { aspect-ratio: auto; height: 10px; }
   .fig-wide { visibility: hidden; }
   .fig-flow { --flow-label: 30px; --flow-box: minmax(0, 1fr); --flow-n: 52px; }
   .fig-flow__row, .fig-frame__label, .fig-flow__head { grid-template-columns: var(--flow-label) 18px var(--flow-box) var(--flow-n); }
@@ -537,15 +539,6 @@ html[data-theme="dark"] .fig { --fig-ink: #e4e7e2; --fig-line: #616760; --fig-me
   .prose .fig-ratio .fig-times :is(th, td) { padding-right: 18px; }
 }
 
-.figure__media:has(img:is([src^="flow"], [src^="ranges"])) { padding: 0; box-shadow: none; border-radius: 12px; }
-.figure__media img:is([src^="flow"], [src^="ranges"]) { width: 100%; }
-.figure:has(.flow-expand) figcaption { max-width: none; }
-.flow-replay, .flow-expand { background: transparent; float: right; margin: 10px 0 6px 16px; padding: 5px 10px; cursor: pointer;
-  font: inherit; font-size: var(--t-small); font-weight: 500; color: var(--action);
-  border: 1px solid var(--lx-500); border-radius: var(--r-md); }
-.flow-replay:hover, .flow-expand:hover { background: var(--lx-200); }
-.figure:has(.flow-expand) { display: flow-root; }
-
 .series { max-width: var(--bl-measure); display: flex; flex-wrap: wrap; align-items: baseline;
   gap: 6px 18px; margin-top: 20px; font-size: var(--t-small); color: var(--lx-700); }
 .series strong { color: var(--ink); }
@@ -564,18 +557,7 @@ html[data-theme="dark"] .fig { --fig-ink: #e4e7e2; --fig-line: #616760; --fig-me
 .dialects .code:not(.code--term) .code__pre { padding-right: 16px; }
 .dialects [hidden] { display: none; }
 
-.figure:has(.flow-expand) .figure__media { cursor: zoom-in; }
-.flow-detail { width: min(1120px, 96vw); max-width: none; margin: auto; padding: 0;
-  background: var(--lx-100); color: var(--ink); border: 0; border-radius: 12px; }
-.flow-detail::backdrop { background: rgb(0 0 0 / .7); }
-.flow-detail button { display: block; margin-left: auto; padding: 12px 20px; font: 500 15px Inter, sans-serif;
-  color: inherit; background: transparent; border: 0; cursor: pointer; }
-.flow-detail > div { max-height: 78dvh; overflow: auto; overscroll-behavior: contain; }
-.flow-detail img { width: 100%; min-width: 760px; max-width: none; }
-html:has(.flow-detail[open]) { overflow: hidden; }
 @media (max-width: 639px) {
   .series { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px 8px; }
   .series strong { grid-column: span 2; }
-  .figure:has(.flow-expand) figcaption { clear: both; padding-top: 6px; }
-  .flow-expand, .flow-replay { float: left; margin: 10px 10px 0 0; }
 }

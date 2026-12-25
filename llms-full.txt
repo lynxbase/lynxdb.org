@@ -190,25 +190,25 @@ Querying logs with LynxDB, how its engine reads them, and what each release chan
 
 A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
 
-LynxDB team · 25 December 2026 · 10 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 ## [When can a Parquet indexer delete an SQS message?](https://lynxdb.org/blog/lake-indexing/)
 
 We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 ## [When should a log query outlive its process?](https://lynxdb.org/blog/serverless-logs/)
 
 A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
 
-LynxDB team · 25 December 2026 · 8 min read
+Evgenii Orlov · 25 December 2026 · 8 min read
 
 ## [What lets a trace lookup skip 64 of 65 blocks?](https://lynxdb.org/blog/query-speed/)
 
 One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 ## [Twenty-eight bytes from the end: inside the LynxDB engine](https://lynxdb.org/blog/inside-the-lynxdb-engine/)
 
@@ -235,7 +235,7 @@ Source: https://lynxdb.org/blog/serverless-logs/
 
 # When should a log query outlive its process?
 
-LynxDB team · 25 December 2026 · 8 min read
+Evgenii Orlov · 25 December 2026 · 8 min read
 
 A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
 
@@ -243,8 +243,18 @@ A security engineer has a sample of denied requests from a gateway. The immediat
 
 Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start [LynxDB](https://lynxdb.org) where the data is accessible, read the necessary columns and exit. Here, **serverless** means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.
 
-![Six indexed files contribute 300,000 rows and two raw files contribute 100,000 rows to the same query.](https://lynxdb.org/blog/serverless-logs/flow.svg)
-*Eight files were visible when the count started. Each tick inside a file represents one block. The two unindexed files contribute to the total immediately.*
+**Eight files visible to one query** (32 blocks)
+
+*   24 from metadata
+*   8 from Parquet
+
+**Tier 0 · sidecar counts**: 0 Parquet GETs; 300,000 rows
+
+**Tier 2 · raw scan**: 2 Parquet GETs; 100,000 rows
+
+**Combined count**: 300,000 + 100,000 = 400,000 rows
+
+_A count while files were landing. Each square is one block. The eight files in the listing had 50,000 rows each. The two files still waiting for indexes contributed 100,000 rows._
 
 ## Check the question on four lines
 
@@ -394,6 +404,20 @@ The December 25 AWS run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 
 | Trace lookup, S3 | 713.52 / 728.98 | 265.40 / 280.67 | 81 | 40 |
 | Trace lookup, NVMe | 448.51 / 477.66 | 199.04 / 216.63 | 81 | 0 |
 
+**Count all rows** (cold, milliseconds)
+
+*   Raw: 164.58 ms (20 Parquet GETs)
+*   S3 index: 243.54 ms (0 Parquet GETs)
+*   Local index: 92.73 ms (0 Parquet GETs)
+
+**Find a trace ID** (cold, milliseconds)
+
+*   Raw: 515.59 ms (80 Parquet GETs)
+*   S3 index: 713.52 ms (81 Parquet GETs)
+*   Local index: 448.51 ms (81 Parquet GETs)
+
+_Median CLI time over seven runs on an m7gd.2xlarge, one million OTel rows in 20 files. The count used only metadata with an index. The trace search still needed Parquet pages._
+
 For the trace lookup the remote index cut Parquet traffic from 59.34 MB to 43.11 MB. It added 40 cold sidecar GETs. Those fell to zero on the warm run. The indexed lookup went from losing by 198 ms cold to winning by 70 ms warm. Even the raw query improved with the disk cache. None of the count variants improved.
 
 The two local directories serve different purposes. Use `--index-dir /nvme/auth-index` instead of `--index-prefix` on both build and query commands to own a local index. Use `--cache-dir /nvme/auth-cache` on repeated queries to retain fetched ranges across processes. A job that discards its volume after every invocation should budget for the cold column.
@@ -479,7 +503,7 @@ Source: https://lynxdb.org/blog/s3-storage/
 
 # Five S3 reads for a trace, zero on the second pass
 
-LynxDB team · 25 December 2026 · 10 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
 
@@ -487,8 +511,26 @@ A payment fails. The incident responder has a trace ID and needs the events on e
 
 We tested those two cases on one [LynxDB](https://lynxdb.org) server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.
 
-![Five range requests fill the cache on a cold trace lookup. The next lookup reads from RAM.](https://lynxdb.org/blog/s3-storage/flow.svg)
-*One cold observation and the median of 15 warm lookups on an m7gd.2xlarge. The trace ID and the result are the same in both runs.*
+**Two reads of the same trace ID** (1 of 65 blocks survives)
+
+**Empty cache**: L1 miss, L2 miss
+
+**S3 range reads**: 5 GETs, 367.8 KB; Fill both cache tiers
+
+**Verify the candidate**: 123.85 ms cold
+
+**Warm cache**: L1 hit
+
+**No remote reads**: 0 GETs, 0 B; Serve the ranges from RAM
+
+**Verify the candidate**: 0.84 ms median
+
+**Time to return the matching row** (milliseconds)
+
+*   Cold: 123.85 ms
+*   Warm: 0.84 ms
+
+_An equality lookup over 1,002,000 events on an m7gd.2xlarge. The cold run fetched 367.8 KB. The warm time is the median of 15 repetitions with the result cache off._
 
 ## What survives loss of a host
 
@@ -670,8 +712,25 @@ With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Clos
 
 Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.
 
-![The late run touches part A. Part B keeps its ID and all 130,530 rows.](https://lynxdb.org/blog/s3-storage/ranges.svg)
-*The December 21 partition in the validation run. Widths illustrate key ranges and do not encode row counts.*
+**Which cold parts change?** (cold\_recompact)
+
+Overlapping range
+
+Disjoint range
+
+**Part …RYE53**: plus a late run; …001d
+
+**Part …Q39CN**: 130,530 rows; 4.8 MB
+
+**Merge**: Read and rewrite
+
+**Skip**: Keep the same ID
+
+**Part …G0ZP**: 134,970 rows; 5.0 MB
+
+**Part …Q39CN**: 130,530 rows; 4.8 MB
+
+_The December 21 partition after late events arrived. The merge took 197 ms and left the second part in place. The abbreviated part IDs show which file changed._
 
 Three cases matter when estimating rewrite cost.
 
@@ -710,7 +769,7 @@ Source: https://lynxdb.org/blog/query-speed/
 
 # What lets a trace lookup skip 64 of 65 blocks?
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
 
@@ -718,8 +777,20 @@ A fraud investigator has a trace ID from a payment dispute. Last month's applica
 
 On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.
 
-![Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs.](https://lynxdb.org/blog/query-speed/flow.svg)
-*Cold reads over 1,002,000 events on an m7gd.2xlarge. The highlighted positions are illustrative. The number of blocks and requests comes from the measurements.*
+**Exact trace ID** (64 pruned, 1 scanned)
+
+**Two substring patterns** (63 pruned, 2 scanned)
+
+*   Block pruned
+*   Rows checked
+
+**S3 range requests** (cold cache)
+
+*   Trace ID: 5 GETs (367.8 KB)
+*   Substrings: 35 GETs (2.29 MB)
+*   Group by: 75 GETs (20.55 MB)
+
+_One square per block, shown in schematic order. The three queries ran cold over the same 1,002,000 events on an m7gd.2xlarge. One extra block in the substring search coincided with 30 extra requests._
 
 ## What a negative probe proves
 
@@ -894,7 +965,7 @@ Source: https://lynxdb.org/blog/lake-indexing/
 
 # When can a Parquet indexer delete an SQS message?
 
-LynxDB team · 25 December 2026 · 9 min read
+Evgenii Orlov · 25 December 2026 · 9 min read
 
 We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
 
@@ -902,8 +973,25 @@ An investigator looking for a failed transaction needs the original log body, ev
 
 That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.
 
-![After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.](https://lynxdb.org/blog/lake-indexing/flow.svg)
-*With manifest acknowledgement, a worker can recover the missing manifest entry even after the first sidecar PUT succeeds.*
+**A crash between two writes** (40 Parquet objects)
+
+**Sidecars written to S3**: 40 conditional PUTs succeeded. CURRENT still points to the old snapshot.
+
+Worker killed before manifest publication
+
+**ack\_mode = manifest**: Receipts held by worker
+
+**SQS redelivery**: 40 retries find existing keys; 40 HTTP 412 responses
+
+**Publish CURRENT**: 40 manifest entries
+
+**ack\_mode = sidecar**: Receipts already deleted
+
+**Backfill**: Recover existing sidecars; 0 source GETs
+
+**Publish CURRENT**: 40 manifest entries
+
+_Two crash tests on the validation build, each with 40 SQS messages. Both recovered every entry. Only the early acknowledgement path required a backfill._
 
 ## One index per object revision
 
@@ -1128,6 +1216,20 @@ We ran the burst in Stockholm on December 25, 2026 on one `m7gd.2xlarge` with ei
 | Source GETs | 4,000 | 2,000 | 2,000 |
 | Manifest snapshots | 88 | 17 | 9 |
 | SQS delete calls | 2,000 | about 201 | about 201 |
+
+**Sidecars written during the burst** (files per second)
+
+*   Baseline, 16: 86.53
+*   Patched, 16: 179.29
+*   Patched, 32: 362.62
+
+**Time until all entries were published** (seconds)
+
+*   Baseline, 16: 23.367 s
+*   Patched, 16: 15.295 s
+*   Patched, 32: 10.263 s
+
+_The same 2,000 files, 235 MB of compressed Parquet, on one m7gd.2xlarge. The first two runs used a 128-entry flush threshold. The 32-worker run used 256._
 
 At fixed concurrency, throughput doubled. Reusing the footer buffer halved the measured source requests. Moving manifest publication off the workers let a background loop combine pending entries while workers started the next file. Cumulative mutex delay fell from 118,960 ms to 34.02 ms. The first number exceeds wall time because multiple goroutines waited together.
 

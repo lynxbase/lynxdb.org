@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta property="article:published_time" content="2026-12-25">
 <meta property="article:tag" content="Engine">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/query-speed/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/query-speed/#article","mainEntityOfPage":"https://lynxdb.org/blog/query-speed/","headline":"What lets a trace lookup skip 64 of 65 blocks?","description":"One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.","datePublished":"2026-12-25","author":[{"@type":"Organization","name":"LynxDB team"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/query-speed/thumb.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/query-speed/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/query-speed/#article","mainEntityOfPage":"https://lynxdb.org/blog/query-speed/","headline":"What lets a trace lookup skip 64 of 65 blocks?","description":"One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/query-speed/thumb.png"}</script>
 <link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f1f3ef">
 <link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
@@ -93,7 +93,7 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Engine</span></nav>
     <h1 class="post__title">What lets a trace lookup skip 64 of 65 blocks?</h1>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </header>
@@ -115,7 +115,29 @@
   <article class="prose">
 <p>A fraud investigator has a trace ID from a payment dispute. Last month's application logs contain the same ID in a structured field, but an older gateway wrote it somewhere in a message. The two searches may find the same request. The reader has much stronger evidence for ruling out rows in the first case.</p>
 <p>On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.</p>
-<figure class="figure"><span class="figure__media"><img src="flow.svg" alt="Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs." width="800" height="535" loading="lazy" decoding="async" data-theme-image="light"><img src="flow-dark.svg" alt="Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs." width="800" height="535" loading="lazy" decoding="async" data-theme-image="dark"></span><figcaption>Cold reads over 1,002,000 events on an m7gd.2xlarge. The highlighted positions are illustrative. The number of blocks and requests comes from the measurements.</figcaption></figure>
+<figure class="fig">
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Exact trace ID</b><span>64 pruned, 1 scanned</span></div>
+<div class="fig-strip is-dense" aria-hidden="true" style="--cols:65"><div class="fig-blocks"><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Two substring patterns</b><span>63 pruned, 2 scanned</span></div>
+<div class="fig-strip is-dense" aria-hidden="true" style="--cols:65"><div class="fig-blocks"><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+</div>
+<ul class="fig-legend is-row"><li><i class="is-skip"></i>Block pruned</li><li><i class="is-read"></i>Rows checked</li></ul>
+<div class="fig-group">
+<div class="fig-head"><b>S3 range requests</b><span>cold cache</span></div>
+<ol class="fig-bars has-notes">
+<li class="fig-bar is-lx"><span>Trace ID</span><span class="fig-track"><i style="--w: 6.25%"></i></span><b>5 GETs</b><small>367.8 KB</small></li>
+<li class="fig-bar"><span>Substrings</span><span class="fig-track"><i style="--w: 43.75%"></i></span><b>35 GETs</b><small>2.29 MB</small></li>
+<li class="fig-bar"><span>Group by</span><span class="fig-track"><i style="--w: 93.75%"></i></span><b>75 GETs</b><small>20.55 MB</small></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">20</i><i style="--x: 50%">40</i><i style="--x: 75%">60</i><i style="--x: 100%">80</i></span></div>
+</div>
+</div>
+<figcaption>One square per block, shown in schematic order. The three queries ran cold over the same 1,002,000 events on an m7gd.2xlarge. One extra block in the substring search coincided with 30 extra requests.</figcaption>
+</figure>
 <h2 id="what-a-negative-probe-proves" tabindex="-1"><a class="heading-link" href="#what-a-negative-probe-proves">What a negative probe proves</a></h2>
 <p>An immutable part carries the time interval of each block. A query confined to ten minutes can discard any disjoint interval. A sort key beginning with service can then exclude entire ranges of services by binary search over the first key of each block. The preceding block can still end in the requested service, so the reader keeps it at the boundary.</p>
 <p>Suppose the remaining blocks contain a week of the same service. A long hexadecimal trace ID is one token. A block containing that exact ID must contain its folded token. The writer has already extracted runs of letters and digits, folded them and hashed them. The reader can probe for the one hash before it reads the strings.</p>
@@ -320,9 +342,9 @@ lynxdb query <span class="token parameter variable">--lake</span> <span class="t
     <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
     <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
-<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>10 min read</span></p>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
 </article>
 <article class="card-post">
@@ -331,7 +353,7 @@ lynxdb query <span class="token parameter variable">--lake</span> <span class="t
     <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
     <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
@@ -342,7 +364,7 @@ lynxdb query <span class="token parameter variable">--lake</span> <span class="t
     <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
     <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
   </div>

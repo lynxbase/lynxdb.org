@@ -13,12 +13,41 @@
     <id>https://lynxdb.org/blog/s3-storage/</id>
     <published>2026-12-25T00:00:00Z</published>
     <updated>2026-12-25T00:00:00Z</updated>
-    <author><name>LynxDB team</name></author>
+    <author><name>Evgenii Orlov</name></author>
     <category term="Engine"/>
     <summary>A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</summary>
     <content type="html">&lt;p&gt;A payment fails. The incident responder has a trace ID and needs the events on either side of the failure. Keeping every day of telemetry on local disks buys a fast first lookup at the cost of provisioning for the entire retention period. Moving yesterday&#39;s logs to S3 changes two things. The first lookup can pay several network round trips. And when a shipper reconnects, its oldest events belong to a day the server has already moved.&lt;/p&gt;
 &lt;p&gt;We tested those two cases on one &lt;a href=&quot;https://lynxdb.org/&quot;&gt;LynxDB&lt;/a&gt; server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.&lt;/p&gt;
-&lt;figure class=&quot;figure&quot;&gt;&lt;span class=&quot;figure__media&quot;&gt;&lt;img src=&quot;https://lynxdb.org/blog/s3-storage/flow.svg&quot; alt=&quot;Five range requests fill the cache on a cold trace lookup. The next lookup reads from RAM.&quot; width=&quot;800&quot; height=&quot;538&quot; loading=&quot;lazy&quot; decoding=&quot;async&quot; data-theme-image=&quot;light&quot; /&gt;&lt;/span&gt;&lt;figcaption&gt;One cold observation and the median of 15 warm lookups on an m7gd.2xlarge. The trace ID and the result are the same in both runs.&lt;/figcaption&gt;&lt;/figure&gt;
+&lt;figure class=&quot;fig&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Two reads of the same trace ID&lt;/b&gt;&lt;span&gt;1 of 65 blocks survives&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-cols&quot;&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Empty cache&lt;/b&gt;&lt;span&gt;L1 miss, L2 miss&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;S3 range reads&lt;/b&gt;&lt;span&gt;5 GETs, 367.8 KB&lt;/span&gt;&lt;em&gt;Fill both cache tiers&lt;/em&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Verify the candidate&lt;/b&gt;&lt;span&gt;123.85 ms cold&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Warm cache&lt;/b&gt;&lt;span&gt;L1 hit&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box is-none&quot;&gt;&lt;b&gt;No remote reads&lt;/b&gt;&lt;span&gt;0 GETs, 0 B&lt;/span&gt;&lt;em&gt;Serve the ranges from RAM&lt;/em&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Verify the candidate&lt;/b&gt;&lt;span&gt;0.84 ms median&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Time to return the matching row&lt;/b&gt;&lt;span&gt;milliseconds&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars&quot;&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Cold&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 96.76%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;123.85 ms&lt;/b&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Warm&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 0.66%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;0.84 ms&lt;/b&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i style=&quot;--x: 25%&quot;&gt;32&lt;/i&gt;&lt;i style=&quot;--x: 50%&quot;&gt;64&lt;/i&gt;&lt;i style=&quot;--x: 75%&quot;&gt;96&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;128&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;An equality lookup over 1,002,000 events on an m7gd.2xlarge. The cold run fetched 367.8 KB. The warm time is the median of 15 repetitions with the result cache off.&lt;/figcaption&gt;
+&lt;/figure&gt;
 &lt;h2 id=&quot;what-survives-loss-of-a-host&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/s3-storage/#what-survives-loss-of-a-host&quot;&gt;What survives loss of a host&lt;/a&gt;&lt;/h2&gt;
 &lt;p&gt;A part is an immutable file of sorted rows in LynxDB&#39;s LXPT format. A manifest identifies the parts a reader should see. Uploading a part and publishing it are separate operations. Between accepting a batch and committing the parts that contain it, the writer needs a way to replay the batch.&lt;/p&gt;
 &lt;p&gt;We sent the same million OpenTelemetry events in eight concurrent NDJSON streams, 333.12 MB on the wire. The December 25 run used an m7gd.2xlarge in eu-north-1b with eight Graviton3 vCPUs, NEON, 32 GiB of RAM, 442 GiB of XFS instance-store NVMe and an S3 gateway endpoint. The baseline was build 26.12.4.43+78.g0d26260, Go 1.27.5 with SIMD enabled. Sizes transferred are decimal, memory limits are binary. The experiment also included a patched build for tiering diagnostics.&lt;/p&gt;
@@ -183,7 +212,26 @@ lynxdb ingest events.ndjson &lt;span class=&quot;token parameter variable&quot;&
 &lt;p&gt;Start with &lt;code&gt;lynxdb server --config hybrid.yaml&lt;/code&gt; after saving this second file. Ingest a file spanning several previous UTC days with &lt;code&gt;lynxdb ingest history.ndjson --index otel_hybrid&lt;/code&gt;. Include an ISO timestamp in &lt;code class=&quot;nowrap&quot;&gt;_time&lt;/code&gt; on each row. Once the parts move, send another file with timestamps confined to the first few minutes of the earliest day.&lt;/p&gt;
 &lt;p&gt;With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Closed partitions also qualify by age. The mover streams a part to S3, publishes the change in location and retires the local copy. Four closed days moved 54.05 MB in 0.905 seconds in our run. The current day stayed on NVMe.&lt;/p&gt;
 &lt;p&gt;Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.&lt;/p&gt;
-&lt;figure class=&quot;figure&quot;&gt;&lt;span class=&quot;figure__media&quot;&gt;&lt;img src=&quot;https://lynxdb.org/blog/s3-storage/ranges.svg&quot; alt=&quot;The late run touches part A. Part B keeps its ID and all 130,530 rows.&quot; width=&quot;800&quot; height=&quot;452&quot; loading=&quot;lazy&quot; decoding=&quot;async&quot; data-theme-image=&quot;light&quot; /&gt;&lt;/span&gt;&lt;figcaption&gt;The December 21 partition in the validation run. Widths illustrate key ranges and do not encode row counts.&lt;/figcaption&gt;&lt;/figure&gt;
+&lt;figure class=&quot;fig&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Which cold parts change?&lt;/b&gt;&lt;span&gt;cold_recompact&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot;&gt;
+&lt;div class=&quot;fig-ladder__head&quot;&gt;Overlapping range&lt;/div&gt;
+&lt;div class=&quot;fig-ladder__head&quot;&gt;Disjoint range&lt;/div&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Part …RYE53&lt;/b&gt;&lt;span&gt;plus a late run&lt;/span&gt;&lt;em&gt;…001d&lt;/em&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Part …Q39CN&lt;/b&gt;&lt;span&gt;130,530 rows&lt;/span&gt;&lt;em&gt;4.8 MB&lt;/em&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Merge&lt;/b&gt;&lt;span&gt;Read and rewrite&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-box is-none&quot;&gt;&lt;b&gt;Skip&lt;/b&gt;&lt;span&gt;Keep the same ID&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Part …G0ZP&lt;/b&gt;&lt;span&gt;134,970 rows&lt;/span&gt;&lt;em&gt;5.0 MB&lt;/em&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Part …Q39CN&lt;/b&gt;&lt;span&gt;130,530 rows&lt;/span&gt;&lt;em&gt;4.8 MB&lt;/em&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;The December 21 partition after late events arrived. The merge took 197 ms and left the second part in place. The abbreviated part IDs show which file changed.&lt;/figcaption&gt;
+&lt;/figure&gt;
 &lt;p&gt;Three cases matter when estimating rewrite cost.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;A delta wholly in a gap can become its own part if large enough. A small one can merge with a neighbor.&lt;/li&gt;
@@ -211,12 +259,40 @@ lynxdb ingest events.ndjson &lt;span class=&quot;token parameter variable&quot;&
     <id>https://lynxdb.org/blog/lake-indexing/</id>
     <published>2026-12-25T00:00:00Z</published>
     <updated>2026-12-25T00:00:00Z</updated>
-    <author><name>LynxDB team</name></author>
+    <author><name>Evgenii Orlov</name></author>
     <category term="Storage"/>
     <summary>We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</summary>
     <content type="html">&lt;p&gt;An investigator looking for a failed transaction needs the original log body, even if nobody has searched that month&#39;s archive since it landed. Copying every Parquet row into a second database buys a faster search at the price of another ingest pipeline and another retention policy. We kept the original S3 objects and gave the indexer permission to write only under a separate prefix.&lt;/p&gt;
 &lt;p&gt;That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday&#39;s list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.&lt;/p&gt;
-&lt;figure class=&quot;figure&quot;&gt;&lt;span class=&quot;figure__media&quot;&gt;&lt;img src=&quot;https://lynxdb.org/blog/lake-indexing/flow.svg&quot; alt=&quot;After a crash, SQS redelivers the event. The worker finds the existing sidecar, publishes CURRENT and deletes the message.&quot; width=&quot;800&quot; height=&quot;570&quot; loading=&quot;lazy&quot; decoding=&quot;async&quot; data-theme-image=&quot;light&quot; /&gt;&lt;/span&gt;&lt;figcaption&gt;With manifest acknowledgement, a worker can recover the missing manifest entry even after the first sidecar PUT succeeds.&lt;/figcaption&gt;&lt;/figure&gt;
+&lt;figure class=&quot;fig&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;A crash between two writes&lt;/b&gt;&lt;span&gt;40 Parquet objects&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Sidecars written to S3&lt;/b&gt;&lt;span&gt;40 conditional PUTs succeeded. CURRENT still points to the old snapshot.&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-dash&quot;&gt;
+&lt;div class=&quot;fig-dash__label&quot;&gt;Worker killed before manifest publication&lt;/div&gt;
+&lt;div class=&quot;fig-cols&quot;&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;ack_mode = manifest&lt;/b&gt;&lt;span&gt;Receipts held by worker&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;SQS redelivery&lt;/b&gt;&lt;span&gt;40 retries find existing keys&lt;/span&gt;&lt;em&gt;40 HTTP 412 responses&lt;/em&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Publish CURRENT&lt;/b&gt;&lt;span&gt;40 manifest entries&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;ack_mode = sidecar&lt;/b&gt;&lt;span&gt;Receipts already deleted&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Backfill&lt;/b&gt;&lt;span&gt;Recover existing sidecars&lt;/span&gt;&lt;em&gt;0 source GETs&lt;/em&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Publish CURRENT&lt;/b&gt;&lt;span&gt;40 manifest entries&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;Two crash tests on the validation build, each with 40 SQS messages. Both recovered every entry. Only the early acknowledgement path required a backfill.&lt;/figcaption&gt;
+&lt;/figure&gt;
 &lt;h2 id=&quot;one-index-per-object-revision&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/lake-indexing/#one-index-per-object-revision&quot;&gt;One index per object revision&lt;/a&gt;&lt;/h2&gt;
 &lt;p&gt;Take a producer that closes a file every few seconds. S3 delivers an object-created event. LynxDB decodes the bucket and key, checks the configured source prefix and resolves the size and ETag. If the event already supplies both, the worker can avoid a metadata request. The key alone would be unsafe. A compactor can replace the object between notification and consumption.&lt;/p&gt;
 &lt;p&gt;The worker starts at the end of the file. It reads up to 128 KiB to find the Parquet footer and uses the schema and column offsets there to plan the forward read. The validation build retains those bytes. If the whole object fits, the decoder already has its input. On a larger file, read-ahead stops where the saved tail begins. Every ranged read carries an &lt;code class=&quot;nowrap&quot;&gt;If-Match&lt;/code&gt; condition on the source ETag.&lt;/p&gt;
@@ -442,6 +518,29 @@ lynxdb sql &lt;span class=&quot;token parameter variable&quot;&gt;--lake&lt;/spa
 &lt;/tr&gt;
 &lt;/tbody&gt;
 &lt;/table&gt;&lt;/div&gt;
+&lt;figure class=&quot;fig&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Sidecars written during the burst&lt;/b&gt;&lt;span&gt;files per second&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars&quot;&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Baseline, 16&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 21.63%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;86.53&lt;/b&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Patched, 16&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 44.82%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;179.29&lt;/b&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Patched, 32&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 90.66%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;362.62&lt;/b&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i style=&quot;--x: 25%&quot;&gt;100&lt;/i&gt;&lt;i style=&quot;--x: 50%&quot;&gt;200&lt;/i&gt;&lt;i style=&quot;--x: 75%&quot;&gt;300&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;400&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Time until all entries were published&lt;/b&gt;&lt;span&gt;seconds&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars&quot;&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Baseline, 16&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 97.36%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;23.367 s&lt;/b&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Patched, 16&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 63.73%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;15.295 s&lt;/b&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Patched, 32&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 42.76%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;10.263 s&lt;/b&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i style=&quot;--x: 25%&quot;&gt;6&lt;/i&gt;&lt;i style=&quot;--x: 50%&quot;&gt;12&lt;/i&gt;&lt;i style=&quot;--x: 75%&quot;&gt;18&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;24&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;The same 2,000 files, 235 MB of compressed Parquet, on one m7gd.2xlarge. The first two runs used a 128-entry flush threshold. The 32-worker run used 256.&lt;/figcaption&gt;
+&lt;/figure&gt;
 &lt;p&gt;At fixed concurrency, throughput doubled. Reusing the footer buffer halved the measured source requests. Moving manifest publication off the workers let a background loop combine pending entries while workers started the next file. Cumulative mutex delay fell from 118,960 ms to 34.02 ms. The first number exceeds wall time because multiple goroutines waited together.&lt;/p&gt;
 &lt;p&gt;At 32 workers the final partial batch waited for the five-second flush timer. Measured through durable publication the rate was &lt;strong&gt;194.9 files/s&lt;/strong&gt;. Use that number to estimate the time to finish a finite backlog. Use the active rate to estimate instance time only if work keeps arriving.&lt;/p&gt;
 &lt;p&gt;At the run&#39;s rates, scaling the patched request counts to 100,000 files gives 100,450 S3 reads at $0.0004 per thousand, 100,900 writes at $0.005 per thousand and about 20,250 SQS consumer calls at $0.40 per million. The sum is &lt;strong&gt;$0.5528 in API charges&lt;/strong&gt;. At $0.4536 per instance-hour, 276 seconds of active compute adds about $0.0347, bringing the projection to &lt;strong&gt;$0.5875&lt;/strong&gt;. It excludes producer sends, idle time, storage and subsequent queries.&lt;/p&gt;
@@ -454,12 +553,28 @@ lynxdb sql &lt;span class=&quot;token parameter variable&quot;&gt;--lake&lt;/spa
     <id>https://lynxdb.org/blog/serverless-logs/</id>
     <published>2026-12-25T00:00:00Z</published>
     <updated>2026-12-25T00:00:00Z</updated>
-    <author><name>LynxDB team</name></author>
+    <author><name>Evgenii Orlov</name></author>
     <category term="Using LynxDB"/>
     <summary>A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</summary>
     <content type="html">&lt;p&gt;A security engineer has a sample of denied requests from a gateway. The immediate question is which services were affected. Tomorrow an auditor might ask for the same breakdown for every day since a credential was issued. A dashboard polling every ten seconds would ask it 8,640 times a day.&lt;/p&gt;
 &lt;p&gt;Raw audit logs have to survive all three uses. A process holding yesterday&#39;s hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start &lt;a href=&quot;https://lynxdb.org/&quot;&gt;LynxDB&lt;/a&gt; where the data is accessible, read the necessary columns and exit. Here, &lt;strong&gt;serverless&lt;/strong&gt; means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.&lt;/p&gt;
-&lt;figure class=&quot;figure&quot;&gt;&lt;span class=&quot;figure__media&quot;&gt;&lt;img src=&quot;https://lynxdb.org/blog/serverless-logs/flow.svg&quot; alt=&quot;Six indexed files contribute 300,000 rows and two raw files contribute 100,000 rows to the same query.&quot; width=&quot;800&quot; height=&quot;538&quot; loading=&quot;lazy&quot; decoding=&quot;async&quot; data-theme-image=&quot;light&quot; /&gt;&lt;/span&gt;&lt;figcaption&gt;Eight files were visible when the count started. Each tick inside a file represents one block. The two unindexed files contribute to the total immediately.&lt;/figcaption&gt;&lt;/figure&gt;
+&lt;figure class=&quot;fig&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Eight files visible to one query&lt;/b&gt;&lt;span&gt;32 blocks&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-strip&quot; aria-hidden=&quot;true&quot; style=&quot;--cols:32&quot;&gt;&lt;div class=&quot;fig-ranges is-over&quot;&gt;&lt;span style=&quot;--c:1;--n:24&quot;&gt;6 indexed files&lt;/span&gt;&lt;span style=&quot;--c:25;--n:8&quot;&gt;2 raw&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;fig-blocks&quot;&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;ul class=&quot;fig-legend is-row&quot;&gt;&lt;li&gt;&lt;i class=&quot;is-meta&quot;&gt;&lt;/i&gt;24 from metadata&lt;/li&gt;&lt;li&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;8 from Parquet&lt;/li&gt;&lt;/ul&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-cols&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Tier 0 · sidecar counts&lt;/b&gt;&lt;span&gt;0 Parquet GETs&lt;/span&gt;&lt;em&gt;300,000 rows&lt;/em&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Tier 2 · raw scan&lt;/b&gt;&lt;span&gt;2 Parquet GETs&lt;/span&gt;&lt;em&gt;100,000 rows&lt;/em&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Combined count&lt;/b&gt;&lt;span&gt;300,000 + 100,000 = 400,000 rows&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;A count while files were landing. Each square is one block. The eight files in the listing had 50,000 rows each. The two files still waiting for indexes contributed 100,000 rows.&lt;/figcaption&gt;
+&lt;/figure&gt;
 &lt;h2 id=&quot;check-the-question-on-four-lines&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/serverless-logs/#check-the-question-on-four-lines&quot;&gt;Check the question on four lines&lt;/a&gt;&lt;/h2&gt;
 &lt;p&gt;The examples use the December 25 development build at 0d26260e. Check for &lt;code class=&quot;nowrap&quot;&gt;--lake&lt;/code&gt; in &lt;code class=&quot;nowrap&quot;&gt;lynxdb query --help&lt;/code&gt; and for &lt;code class=&quot;nowrap&quot;&gt;lynxdb sql&lt;/code&gt; before using them. Start with a file small enough to spot a missing group.&lt;/p&gt;
 &lt;figure class=&quot;code code--term&quot; data-lang=&quot;shell&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;svg class=&quot;code__dots&quot; viewBox=&quot;0 0 46 10&quot; aria-hidden=&quot;true&quot;&gt;&lt;circle cx=&quot;5&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;circle cx=&quot;23&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;circle cx=&quot;41&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;/svg&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-shell&quot;&gt;&lt;span class=&quot;token function&quot;&gt;cat&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;&gt;&lt;/span&gt; auth.ndjson &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&amp;lt;&lt;/span&gt;&lt;span class=&quot;token string&quot;&gt;&#39;EOF&#39;
@@ -591,6 +706,29 @@ lynxdb sql &lt;span class=&quot;token parameter variable&quot;&gt;--lake&lt;/spa
 &lt;/tr&gt;
 &lt;/tbody&gt;
 &lt;/table&gt;&lt;/div&gt;
+&lt;figure class=&quot;fig&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Count all rows&lt;/b&gt;&lt;span&gt;cold, milliseconds&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars has-notes&quot;&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Raw&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 20.57%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;164.58 ms&lt;/b&gt;&lt;small&gt;20 Parquet GETs&lt;/small&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;S3 index&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 30.44%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;243.54 ms&lt;/b&gt;&lt;small&gt;0 Parquet GETs&lt;/small&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Local index&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 11.59%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;92.73 ms&lt;/b&gt;&lt;small&gt;0 Parquet GETs&lt;/small&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i style=&quot;--x: 25%&quot;&gt;200&lt;/i&gt;&lt;i style=&quot;--x: 50%&quot;&gt;400&lt;/i&gt;&lt;i style=&quot;--x: 75%&quot;&gt;600&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;800&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Find a trace ID&lt;/b&gt;&lt;span&gt;cold, milliseconds&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars has-notes&quot;&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Raw&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 64.45%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;515.59 ms&lt;/b&gt;&lt;small&gt;80 Parquet GETs&lt;/small&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;S3 index&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 89.19%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;713.52 ms&lt;/b&gt;&lt;small&gt;81 Parquet GETs&lt;/small&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Local index&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 56.06%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;448.51 ms&lt;/b&gt;&lt;small&gt;81 Parquet GETs&lt;/small&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i style=&quot;--x: 25%&quot;&gt;200&lt;/i&gt;&lt;i style=&quot;--x: 50%&quot;&gt;400&lt;/i&gt;&lt;i style=&quot;--x: 75%&quot;&gt;600&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;800&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;Median CLI time over seven runs on an m7gd.2xlarge, one million OTel rows in 20 files. The count used only metadata with an index. The trace search still needed Parquet pages.&lt;/figcaption&gt;
+&lt;/figure&gt;
 &lt;p&gt;For the trace lookup the remote index cut Parquet traffic from 59.34 MB to 43.11 MB. It added 40 cold sidecar GETs. Those fell to zero on the warm run. The indexed lookup went from losing by 198 ms cold to winning by 70 ms warm. Even the raw query improved with the disk cache. None of the count variants improved.&lt;/p&gt;
 &lt;p&gt;The two local directories serve different purposes. Use &lt;code&gt;--index-dir /nvme/auth-index&lt;/code&gt; instead of &lt;code class=&quot;nowrap&quot;&gt;--index-prefix&lt;/code&gt; on both build and query commands to own a local index. Use &lt;code&gt;--cache-dir /nvme/auth-cache&lt;/code&gt; on repeated queries to retain fetched ranges across processes. A job that discards its volume after every invocation should budget for the cold column.&lt;/p&gt;
 &lt;h2 id=&quot;when-a-process-should-stay-up&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/serverless-logs/#when-a-process-should-stay-up&quot;&gt;When a process should stay up&lt;/a&gt;&lt;/h2&gt;
@@ -646,12 +784,34 @@ lynxdb sql &lt;span class=&quot;token parameter variable&quot;&gt;--lake&lt;/spa
     <id>https://lynxdb.org/blog/query-speed/</id>
     <published>2026-12-25T00:00:00Z</published>
     <updated>2026-12-25T00:00:00Z</updated>
-    <author><name>LynxDB team</name></author>
+    <author><name>Evgenii Orlov</name></author>
     <category term="Engine"/>
     <summary>One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</summary>
     <content type="html">&lt;p&gt;A fraud investigator has a trace ID from a payment dispute. Last month&#39;s application logs contain the same ID in a structured field, but an older gateway wrote it somewhere in a message. The two searches may find the same request. The reader has much stronger evidence for ruling out rows in the first case.&lt;/p&gt;
 &lt;p&gt;On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.&lt;/p&gt;
-&lt;figure class=&quot;figure&quot;&gt;&lt;span class=&quot;figure__media&quot;&gt;&lt;img src=&quot;https://lynxdb.org/blog/query-speed/flow.svg&quot; alt=&quot;Trace equality scans one block and makes five GETs. Two substring patterns scan two blocks and make 35 GETs.&quot; width=&quot;800&quot; height=&quot;535&quot; loading=&quot;lazy&quot; decoding=&quot;async&quot; data-theme-image=&quot;light&quot; /&gt;&lt;/span&gt;&lt;figcaption&gt;Cold reads over 1,002,000 events on an m7gd.2xlarge. The highlighted positions are illustrative. The number of blocks and requests comes from the measurements.&lt;/figcaption&gt;&lt;/figure&gt;
+&lt;figure class=&quot;fig&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Exact trace ID&lt;/b&gt;&lt;span&gt;64 pruned, 1 scanned&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-strip is-dense&quot; aria-hidden=&quot;true&quot; style=&quot;--cols:65&quot;&gt;&lt;div class=&quot;fig-blocks&quot;&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Two substring patterns&lt;/b&gt;&lt;span&gt;63 pruned, 2 scanned&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-strip is-dense&quot; aria-hidden=&quot;true&quot; style=&quot;--cols:65&quot;&gt;&lt;div class=&quot;fig-blocks&quot;&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;ul class=&quot;fig-legend is-row&quot;&gt;&lt;li&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;Block pruned&lt;/li&gt;&lt;li&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;Rows checked&lt;/li&gt;&lt;/ul&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;S3 range requests&lt;/b&gt;&lt;span&gt;cold cache&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars has-notes&quot;&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Trace ID&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 6.25%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;5 GETs&lt;/b&gt;&lt;small&gt;367.8 KB&lt;/small&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Substrings&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 43.75%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;35 GETs&lt;/b&gt;&lt;small&gt;2.29 MB&lt;/small&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Group by&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 93.75%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;75 GETs&lt;/b&gt;&lt;small&gt;20.55 MB&lt;/small&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i style=&quot;--x: 25%&quot;&gt;20&lt;/i&gt;&lt;i style=&quot;--x: 50%&quot;&gt;40&lt;/i&gt;&lt;i style=&quot;--x: 75%&quot;&gt;60&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;80&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;One square per block, shown in schematic order. The three queries ran cold over the same 1,002,000 events on an m7gd.2xlarge. One extra block in the substring search coincided with 30 extra requests.&lt;/figcaption&gt;
+&lt;/figure&gt;
 &lt;h2 id=&quot;what-a-negative-probe-proves&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/query-speed/#what-a-negative-probe-proves&quot;&gt;What a negative probe proves&lt;/a&gt;&lt;/h2&gt;
 &lt;p&gt;An immutable part carries the time interval of each block. A query confined to ten minutes can discard any disjoint interval. A sort key beginning with service can then exclude entire ranges of services by binary search over the first key of each block. The preceding block can still end in the requested service, so the reader keeps it at the boundary.&lt;/p&gt;
 &lt;p&gt;Suppose the remaining blocks contain a week of the same service. A long hexadecimal trace ID is one token. A block containing that exact ID must contain its folded token. The writer has already extracted runs of letters and digits, folded them and hashed them. The reader can probe for the one hash before it reads the strings.&lt;/p&gt;
