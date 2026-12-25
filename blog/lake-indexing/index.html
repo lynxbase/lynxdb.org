@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta property="article:published_time" content="2026-12-25">
 <meta property="article:tag" content="Storage">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/lake-indexing/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/lake-indexing/#article","mainEntityOfPage":"https://lynxdb.org/blog/lake-indexing/","headline":"When can a Parquet indexer delete an SQS message?","description":"We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov"}],"keywords":["Storage"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/lake-indexing/thumb.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/lake-indexing/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/lake-indexing/#article","mainEntityOfPage":"https://lynxdb.org/blog/lake-indexing/","headline":"When can a Parquet indexer delete an SQS message?","description":"We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Storage"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/lake-indexing/thumb.png"}</script>
 <link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f1f3ef">
 <link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
@@ -93,7 +93,7 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Storage</span></nav>
     <h1 class="post__title">When can a Parquet indexer delete an SQS message?</h1>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </header>
@@ -107,15 +107,15 @@
   </nav>
   <details class="toc toc--inline">
     <summary>On this page</summary>
-    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#one-index-per-object-revision">One index per object revision</a></li><li><a href="#two-different-reasons-for-an-http-412">Two different reasons for an HTTP 412</a></li><li><a href="#kill-the-process-between-writes">Kill the process between writes</a></li><li><a href="#connect-s3-to-sqs">Connect S3 to SQS</a></li><li><a href="#check-publication-and-search-the-archive">Check publication and search the archive</a></li><li><a href="#the-cost-of-the-last-acknowledgement">The cost of the last acknowledgement</a></li></ol></nav>
+    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#one-index-per-object-revision">One index per object revision</a></li><li><a href="#two-different-reasons-for-an-http-412">Two different reasons for an HTTP 412</a></li><li><a href="#kill-the-process-between-writes">Kill the process between writes</a></li><li><a href="#connect-s3-to-sqs">Connect S3 to SQS</a><ol><li><a href="#start-the-indexer">Start the indexer</a></li><li><a href="#index-older-files">Index older files</a></li></ol></li><li><a href="#check-publication-and-search-the-archive">Check publication and search the archive</a></li><li><a href="#the-cost-of-the-last-acknowledgement">The cost of the last acknowledgement</a></li></ol></nav>
   </details>
   <aside class="post__rail">
-    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#one-index-per-object-revision">One index per object revision</a></li><li><a href="#two-different-reasons-for-an-http-412">Two different reasons for an HTTP 412</a></li><li><a href="#kill-the-process-between-writes">Kill the process between writes</a></li><li><a href="#connect-s3-to-sqs">Connect S3 to SQS</a></li><li><a href="#check-publication-and-search-the-archive">Check publication and search the archive</a></li><li><a href="#the-cost-of-the-last-acknowledgement">The cost of the last acknowledgement</a></li></ol></nav>
+    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#one-index-per-object-revision">One index per object revision</a></li><li><a href="#two-different-reasons-for-an-http-412">Two different reasons for an HTTP 412</a></li><li><a href="#kill-the-process-between-writes">Kill the process between writes</a></li><li><a href="#connect-s3-to-sqs">Connect S3 to SQS</a><ol><li><a href="#start-the-indexer">Start the indexer</a></li><li><a href="#index-older-files">Index older files</a></li></ol></li><li><a href="#check-publication-and-search-the-archive">Check publication and search the archive</a></li><li><a href="#the-cost-of-the-last-acknowledgement">The cost of the last acknowledgement</a></li></ol></nav>
   </aside>
   <article class="prose">
 <p>An investigator looking for a failed transaction needs the original log body, even if nobody has searched that month's archive since it landed. Copying every Parquet row into a second database buys a faster search at the price of another ingest pipeline and another retention policy. We kept the original S3 objects and gave the indexer permission to write only under a separate prefix.</p>
 <p>That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.</p>
-<figure class="fig">
+<figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-head"><b>A crash between two writes</b><span>40 Parquet objects</span></div>
 <div class="fig-ladder" style="--ladder:minmax(0,1fr)">
@@ -181,46 +181,39 @@
 <p>Early acknowledgement shifts work to reconciliation. The patched backfill probes deterministic keys and reads sidecar trailers to recover metadata. Schedule that pass if you choose <code class="nowrap">sidecar</code>. With Kafka the worker commits only contiguous completed offsets per partition. Finishing offset 102 cannot advance the committed position past an unfinished 101.</p>
 <p>A worker can also outlive its initial SQS visibility lease. One five-file envelope covered 752 MB and took 50.79 seconds to process on a single worker. A heartbeat every two seconds extended a seven-second lease with <code class="nowrap">ChangeMessageVisibility</code>. We saw zero redeliveries. Expiry is still possible during a network failure, so the conditional writes matter even when heartbeats are enabled.</p>
 <h2 id="connect-s3-to-sqs" tabindex="-1"><a class="heading-link" href="#connect-s3-to-sqs">Connect S3 to SQS</a></h2>
-<p>Use a fresh bucket you own in <code class="nowrap">eu-north-1</code> and fresh Standard queues in the same account. Set <code class="nowrap">BUCKET</code> to the bucket name first. These commands use the AWS CLI and <code class="nowrap">jq</code>. Both the bucket notification command and the queue policy command replace existing settings. Merge with the current configuration if you reuse resources.</p>
-<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token builtin class-name">export</span> <span class="token assign-left variable">AWS_REGION</span><span class="token operator">=</span>eu-north-1
-<span class="token builtin class-name">:</span> <span class="token string">"<span class="token variable">${BUCKET<span class="token operator">:?</span>Set BUCKET to your test bucket name}</span>"</span>
-<span class="token builtin class-name">export</span> BUCKET
-<span class="token assign-left variable">account</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$(</span>aws sts get-caller-identity <span class="token parameter variable">--query</span> Account <span class="token parameter variable">--output</span> text<span class="token variable">)</span></span>
-<span class="token assign-left variable">base</span><span class="token operator">=</span><span class="token string">"arn:aws:sqs:<span class="token variable">${AWS_REGION}</span>:<span class="token variable">$account</span>"</span>
-aws sqs create-queue --queue-name otel-failed
-<span class="token assign-left variable">attrs</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$(</span>jq <span class="token parameter variable">-nc</span> <span class="token parameter variable">--arg</span> target <span class="token string">"<span class="token variable">${base}</span>:otel-failed"</span> <span class="token string">'{
-  VisibilityTimeout:"60",
-  RedrivePolicy:({deadLetterTargetArn:$target,maxReceiveCount:"3"}|tojson)
-}'</span><span class="token variable">)</span></span>
-<span class="token assign-left variable">QUEUE_URL</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$(</span>aws sqs create-queue --queue-name otel-created <span class="token punctuation">\</span>
-  <span class="token parameter variable">--attributes</span> <span class="token string">"<span class="token variable">$attrs</span>"</span> <span class="token parameter variable">--query</span> QueueUrl <span class="token parameter variable">--output</span> text<span class="token variable">)</span></span>
-<span class="token builtin class-name">export</span> QUEUE_URL
-
-<span class="token assign-left variable">policy</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$(</span>jq <span class="token parameter variable">-nc</span> <span class="token parameter variable">--arg</span> q <span class="token string">"<span class="token variable">${base}</span>:otel-created"</span> <span class="token parameter variable">--arg</span> acct <span class="token string">"<span class="token variable">$account</span>"</span> <span class="token punctuation">\</span>
-  <span class="token parameter variable">--arg</span> b <span class="token string">"arn:aws:s3:::<span class="token variable">$BUCKET</span>"</span> <span class="token string">'{
-  Version:"2012-10-17", Statement:[{
-    Effect:"Allow", Principal:{Service:"s3.amazonaws.com"},
-    Action:"sqs:SendMessage", Resource:$q,
-    Condition:{ArnEquals:{"aws:SourceArn":$b},
-               StringEquals:{"aws:SourceAccount":$acct}}
-  }]
-}'</span><span class="token variable">)</span></span>
-aws sqs set-queue-attributes --queue-url <span class="token string">"<span class="token variable">$QUEUE_URL</span>"</span> <span class="token punctuation">\</span>
-  <span class="token parameter variable">--attributes</span> <span class="token string">"<span class="token variable"><span class="token variable">$(</span>jq <span class="token parameter variable">-nc</span> <span class="token parameter variable">--arg</span> p <span class="token string">"<span class="token variable">$policy</span>"</span> <span class="token string">'{Policy:$p}'</span><span class="token variable">)</span></span>"</span></code></pre></figure>
-<p>Once the policy has propagated, route only new Parquet objects from the source directory. Restricting the prefix keeps sidecar writes out of the queue.</p>
-<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token assign-left variable">notification</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$(</span>jq <span class="token parameter variable">-nc</span> <span class="token parameter variable">--arg</span> q <span class="token string">"<span class="token variable">${base}</span>:otel-created"</span> <span class="token string">'{
-  QueueConfigurations:[{
-    QueueArn:$q, Events:["s3:ObjectCreated:*"],
-    Filter:{Key:{FilterRules:[
-      {Name:"prefix",Value:"otel/logs/"},
-      {Name:"suffix",Value:".parquet"}
-    ]}}
-  }]
-}'</span><span class="token variable">)</span></span>
-aws s3api put-bucket-notification-configuration <span class="token parameter variable">--bucket</span> <span class="token string">"<span class="token variable">$BUCKET</span>"</span> <span class="token punctuation">\</span>
-  --notification-configuration <span class="token string">"<span class="token variable">$notification</span>"</span></code></pre></figure>
-<p>Give the server role <code class="nowrap">s3:ListBucket</code> for the relevant prefixes, <code class="nowrap">s3:GetObject</code> for source and index objects, and <code class="nowrap">s3:PutObject</code> only under <code class="nowrap">indexes/otel/</code>. On the input queue grant <code class="nowrap">sqs:ReceiveMessage</code>, <code class="nowrap">sqs:DeleteMessage</code>, <code>sqs:ChangeMessageVisibility</code> and <code class="nowrap">sqs:GetQueueAttributes</code>. The queue's redrive policy handles transfers to the dead-letter queue.</p>
-<p>Save this as <code class="nowrap">lynxdb.yaml</code> on the worker host. Pass the exported variables to the server process. The listener is local to the host.</p>
+<p>When a Parquet file lands under <code class="nowrap">otel/logs/</code>, S3 notifies SQS. LynxDB reads the file and writes its index under <code class="nowrap">indexes/otel/</code>. Keeping the two paths separate prevents the indexer from triggering itself.</p>
+<p>Use the AWS console and a new test bucket in <code class="nowrap">eu-north-1</code>.</p>
+<ol>
+<li><strong>Create the queues.</strong> In SQS, create two Standard queues in the same region and account as the bucket. Name them <code class="nowrap">otel-failed</code> and <code class="nowrap">otel-created</code>. On <code class="nowrap">otel-created</code>, select <code class="nowrap">otel-failed</code> as the dead-letter queue and set maximum receives to 3.</li>
+<li><strong>Allow S3 to send events.</strong> Open the access policy for <code class="nowrap">otel-created</code>. Add the statement below to the existing <code class="nowrap">Statement</code> array.</li>
+<li><strong>Connect the bucket.</strong> In S3, open the bucket's <strong>Properties</strong> and create an event notification. Choose <strong>All object create events</strong>, set the prefix to <code class="nowrap">otel/logs/</code> and the suffix to <code class="nowrap">.parquet</code>, then choose <code class="nowrap">otel-created</code> as the SQS destination.</li>
+</ol>
+<details class="setup-note">
+<summary>Queue policy for step 2</summary>
+<p>Replace <code class="nowrap">my-log-bucket</code> with your bucket name and both copies of <code class="nowrap">123456789012</code> with your AWS account ID.</p>
+<figure class="code" data-lang="json"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-json"><span class="token punctuation">{</span>
+  <span class="token property">"Effect"</span><span class="token operator">:</span> <span class="token string">"Allow"</span><span class="token punctuation">,</span>
+  <span class="token property">"Principal"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"Service"</span><span class="token operator">:</span> <span class="token string">"s3.amazonaws.com"</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token property">"Action"</span><span class="token operator">:</span> <span class="token string">"sqs:SendMessage"</span><span class="token punctuation">,</span>
+  <span class="token property">"Resource"</span><span class="token operator">:</span> <span class="token string">"arn:aws:sqs:eu-north-1:123456789012:otel-created"</span><span class="token punctuation">,</span>
+  <span class="token property">"Condition"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+    <span class="token property">"ArnEquals"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"aws:SourceArn"</span><span class="token operator">:</span> <span class="token string">"arn:aws:s3:::my-log-bucket"</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+    <span class="token property">"StringEquals"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"aws:SourceAccount"</span><span class="token operator">:</span> <span class="token string">"123456789012"</span> <span class="token punctuation">}</span>
+  <span class="token punctuation">}</span>
+<span class="token punctuation">}</span></code></pre></figure>
+</details>
+<details class="setup-note">
+<summary>Permissions for the LynxDB server role</summary>
+<ul>
+<li><strong>S3.</strong> Grant <code class="nowrap">s3:ListBucket</code> for the two prefixes and <code class="nowrap">s3:GetObject</code> for their objects. Allow <code class="nowrap">s3:PutObject</code> only under <code class="nowrap">indexes/otel/</code>.</li>
+<li><strong>SQS.</strong> On <code class="nowrap">otel-created</code>, grant <code class="nowrap">sqs:ReceiveMessage</code>, <code class="nowrap">sqs:DeleteMessage</code>, <code>sqs:ChangeMessageVisibility</code> and <code class="nowrap">sqs:GetQueueAttributes</code>.</li>
+</ul>
+</details>
+<h3 id="start-the-indexer" tabindex="-1"><a class="heading-link" href="#start-the-indexer">Start the indexer</a></h3>
+<p>On the worker host, set the bucket name and paste the <strong>queue URL</strong> from the SQS console. The URL starts with <code class="nowrap">https://</code>.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token builtin class-name">export</span> <span class="token assign-left variable">BUCKET</span><span class="token operator">=</span>my-log-bucket
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">QUEUE_URL</span><span class="token operator">=</span>https://sqs.eu-north-1.amazonaws.com/123456789012/otel-created</code></pre></figure>
+<p>Save this as <code class="nowrap">lynxdb.yaml</code>.</p>
 <figure class="code" data-lang="yaml"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-yaml"><span class="token key atrule">listen</span><span class="token punctuation">:</span> 127.0.0.1<span class="token punctuation">:</span><span class="token number">3100</span>
 <span class="token key atrule">data_dir</span><span class="token punctuation">:</span> ./lake<span class="token punctuation">-</span>worker
 <span class="token key atrule">lake</span><span class="token punctuation">:</span>
@@ -236,7 +229,6 @@ aws s3api put-bucket-notification-configuration <span class="token parameter var
           <span class="token key atrule">format</span><span class="token punctuation">:</span> aws_s3_notification
           <span class="token key atrule">visibility_timeout</span><span class="token punctuation">:</span> 60s
           <span class="token key atrule">heartbeat_interval</span><span class="token punctuation">:</span> 20s
-          <span class="token key atrule">max_delivery_attempts</span><span class="token punctuation">:</span> <span class="token number">3</span>
       <span class="token key atrule">source</span><span class="token punctuation">:</span>
         <span class="token key atrule">bucket</span><span class="token punctuation">:</span> <span class="token string">"${BUCKET}"</span>
         <span class="token key atrule">prefix</span><span class="token punctuation">:</span> otel/logs/
@@ -253,8 +245,9 @@ aws s3api put-bucket-notification-configuration <span class="token parameter var
         <span class="token key atrule">ack_mode</span><span class="token punctuation">:</span> manifest
         <span class="token key atrule">manifest_flush_every</span><span class="token punctuation">:</span> <span class="token number">128</span>
         <span class="token key atrule">manifest_flush_interval</span><span class="token punctuation">:</span> 5s</code></pre></figure>
-<p>Start the worker with <code>lynxdb server --config lynxdb.yaml</code>. The validation build gives each of these 16 workers a budget of 128 MiB from the 2 GiB indexing pool. The pool accounts for indexing allocations. It does not cap total process RSS.</p>
-<p>Run a one-time pass in another shell with the same bucket and region. Notifications cover new writes, so this pass picks up objects that predate the rule. In a 100-file overlap test, the live consumer and backfill skipped 51 existing objects between them and published exactly 100 entries.</p>
+<p>In the same shell, run <code>lynxdb server --config lynxdb.yaml</code>. Upload a new Parquet file to <code class="nowrap">otel/logs/</code>. Once the worker publishes the manifest, check for a new <code class="nowrap">.lxidx</code> file under <code class="nowrap">indexes/otel/v1/</code>. The original Parquet file stays in place.</p>
+<h3 id="index-older-files" tabindex="-1"><a class="heading-link" href="#index-older-files">Index older files</a></h3>
+<p>Notifications cover new uploads. For files already in the bucket, run this once in another shell with the same <code class="nowrap">BUCKET</code> value. In a 100-file test, the live consumer and backfill skipped 51 existing objects between them and published exactly 100 entries.</p>
 <figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token builtin class-name">export</span> <span class="token assign-left variable">LAKE</span><span class="token operator">=</span><span class="token string">"s3://<span class="token variable">$BUCKET</span>/otel/logs/"</span>
 <span class="token builtin class-name">export</span> <span class="token assign-left variable">INDEX</span><span class="token operator">=</span><span class="token string">"s3://<span class="token variable">$BUCKET</span>/indexes/otel/"</span>
 lynxdb index-lake <span class="token string">"<span class="token variable">$LAKE</span>"</span> --index-prefix <span class="token string">"<span class="token variable">$INDEX</span>"</span> <span class="token punctuation">\</span>
@@ -369,7 +362,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
 </tr>
 </tbody>
 </table></div>
-<figure class="fig">
+<figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-group">
 <div class="fig-head"><b>Sidecars written during the burst</b><span>files per second</span></div>
@@ -409,7 +402,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
     <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
@@ -420,7 +413,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
     <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
   </div>
@@ -431,7 +424,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
     <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>

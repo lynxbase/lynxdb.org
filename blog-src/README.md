@@ -134,3 +134,15 @@ Place a fenced `ppl` block directly before its equivalent fenced `sql` block, wi
 line between them. Put the shared output in a `console` block after the pair. Each pair gets
 its own language tabs. Use the arrow keys, Home or End to switch. Copy acts on the visible
 query. Both dialects stay readable in Markdown, in the feed and with JavaScript disabled.
+
+## Author pages
+
+Give an author a unique `handle` in `_data/site/authors.yml` to link their byline and generate
+`/blog/@handle/`. Use lowercase letters, digits, hyphens and dots. The archive follows the blog order
+and lists every post whose `authors` includes the matching name.
+
+## Animated diagrams
+
+Add `data-animate` to a native `<figure class="fig">` with a `.fig-head` title and a span for the unit.
+The first such figure plays once on entering the viewport. All marked figures have play, stop and replay
+controls. The diagrams stay readable with reduced motion and without JavaScript.

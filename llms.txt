@@ -8,6 +8,7 @@ Every page of this site is also Markdown: at its address with `.md` in place of 
 
 - [LynxDB: a log database you can pipe into](https://lynxdb.org/index.md): Query log files from the shell or keep logs on a server with a Web UI. One binary for Linux, macOS and Windows, with PPL in both modes.
 - [LynxDB blog](https://lynxdb.org/blog.md): Querying logs with LynxDB, how its engine reads them, and what each release changes.
+- [Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov.md): Articles by Evgenii Orlov on the LynxDB engineering blog.
 
 ## Documentation and source
 

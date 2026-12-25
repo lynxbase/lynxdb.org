@@ -152,3 +152,103 @@ document.querySelectorAll('.prose > figure.code[data-lang="ppl"] + figure.code[d
   });
   select(0);
 });
+
+// Leave the measured values in the DOM. Only the marks move, so stopping
+// playback at any point immediately restores the complete printed chart.
+function playDiagram(panel) {
+  const runs = [];
+  let at = 0;
+  function animate(element, frames, delay, duration, fill = 'none') {
+    runs.push(element.animate(frames, { delay, duration, easing: 'ease-in-out', fill }));
+  }
+  for (const item of panel.querySelectorAll('.fig-blocks, .fig-box, .fig-arrow, .fig-bars')) {
+    if (item.matches('.fig-blocks')) {
+      const blocks = [...item.children];
+      blocks.forEach((block, i) => {
+        const match = block.classList.contains('is-read');
+        animate(block, [
+          { opacity: .18, transform: 'translateY(0)' },
+          { opacity: 1, transform: match ? 'translateY(-4px)' : 'translateY(-1px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ], at + i * 850 / blocks.length, match ? 520 : 240, 'backwards');
+      });
+      at += 1320;
+    } else if (item.matches('.fig-bars')) {
+      for (const bar of item.querySelectorAll('.fig-track i')) {
+        animate(bar, [
+          { transformOrigin: 'left', transform: 'scaleX(.01)', opacity: .25 },
+          { transformOrigin: 'left', transform: 'scaleX(1)', opacity: 1 },
+        ], at, 650, 'backwards');
+        at += 270;
+      }
+      at += 440;
+    } else {
+      // In a two-column ladder both cells in a row advance together.
+      const paired = item.parentElement.querySelector(':scope > .fig-ladder__head');
+      const sameRow = paired && item.matches(':nth-child(even)');
+      const arrow = item.matches('.fig-arrow');
+      const duration = arrow ? 250 : 490;
+      const start = sameRow ? at - duration : at;
+      if (arrow) {
+        animate(item, [{ opacity: .25, transform: 'translateY(-4px)' },
+          { opacity: 1, transform: 'translateY(0)' }], start, duration, 'backwards');
+      } else {
+        const outline = item.querySelector('.fig-step');
+        animate(outline, [{ opacity: 0 }, { opacity: 1, offset: .24 },
+          { opacity: 1, offset: .72 }, { opacity: 0 }], start, duration);
+      }
+      at = start + duration;
+    }
+  }
+  return runs;
+}
+
+const stillFigures = matchMedia('(prefers-reduced-motion: reduce)');
+const diagrams = document.querySelectorAll('.fig[data-animate] .fig-panel');
+diagrams.forEach((panel, index) => {
+  const label = panel.querySelector('.fig-head > span');
+  const control = document.createElement('button');
+  control.type = 'button';
+  control.className = 'fig-play';
+  control.textContent = 'Play';
+  label.classList.add('fig-player');
+  label.append(control);
+  for (const box of panel.querySelectorAll('.fig-box')) {
+    const outline = document.createElement('span');
+    outline.className = 'fig-step';
+    outline.setAttribute('aria-hidden', 'true');
+    box.append(outline);
+  }
+  let runs = [];
+  let visible = false;
+  let auto = index === 0;
+  function stop() {
+    if (!runs.length) return;
+    for (const run of runs) run.cancel();
+    runs = [];
+    control.textContent = 'Replay';
+    control.classList.remove('is-playing');
+  }
+  function play() {
+    auto = false;
+    control.classList.add('is-playing');
+    control.textContent = 'Stop';
+    const current = runs = playDiagram(panel);
+    Promise.all(current.map(run => run.finished)).then(() => {
+      if (runs === current) stop();
+    }, () => {}); // Cancelling a timeline rejects its finished promises.
+  }
+  function update() {
+    control.hidden = stillFigures.matches || document.documentElement.dataset.motion === 'off';
+    if (!visible || document.hidden || control.hidden) stop();
+    else if (auto) play();
+  }
+  control.addEventListener('click', () => runs.length ? stop() : play());
+  new IntersectionObserver(([entry]) => {
+    visible = entry.intersectionRatio >= 1 / 3;
+    update();
+  }, { threshold: 1 / 3 }).observe(panel);
+  document.addEventListener('visibilitychange', update);
+  stillFigures.addEventListener('change', update);
+  update();
+});

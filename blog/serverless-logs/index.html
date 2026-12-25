@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta property="article:published_time" content="2026-12-25">
 <meta property="article:tag" content="Using LynxDB">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/serverless-logs/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/serverless-logs/#article","mainEntityOfPage":"https://lynxdb.org/blog/serverless-logs/","headline":"When should a log query outlive its process?","description":"A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov"}],"keywords":["Using LynxDB"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/serverless-logs/thumb.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/serverless-logs/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/serverless-logs/#article","mainEntityOfPage":"https://lynxdb.org/blog/serverless-logs/","headline":"When should a log query outlive its process?","description":"A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Using LynxDB"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/serverless-logs/thumb.png"}</script>
 <link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f1f3ef">
 <link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
@@ -93,7 +93,7 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Using LynxDB</span></nav>
     <h1 class="post__title">When should a log query outlive its process?</h1>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
   </header>
@@ -115,7 +115,7 @@
   <article class="prose">
 <p>A security engineer has a sample of denied requests from a gateway. The immediate question is which services were affected. Tomorrow an auditor might ask for the same breakdown for every day since a credential was issued. A dashboard polling every ten seconds would ask it 8,640 times a day.</p>
 <p>Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start <a href="https://lynxdb.org">LynxDB</a> where the data is accessible, read the necessary columns and exit. Here, <strong>serverless</strong> means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.</p>
-<figure class="fig">
+<figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-group">
 <div class="fig-head"><b>Eight files visible to one query</b><span>32 blocks</span></div>
@@ -263,7 +263,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
 </tr>
 </tbody>
 </table></div>
-<figure class="fig">
+<figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-group">
 <div class="fig-head"><b>Count all rows</b><span>cold, milliseconds</span></div>
@@ -346,7 +346,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
     <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
@@ -357,7 +357,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
     <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
@@ -368,7 +368,7 @@ lynxdb sql <span class="token parameter variable">--lake</span> <span class="tok
     <h2 class="card-post__title"><a href="../query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
     <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>

@@ -67,55 +67,52 @@ A worker can also outlive its initial SQS visibility lease. One five-file envelo
 
 ## Connect S3 to SQS
 
-Use a fresh bucket you own in `eu-north-1` and fresh Standard queues in the same account. Set `BUCKET` to the bucket name first. These commands use the AWS CLI and `jq`. Both the bucket notification command and the queue policy command replace existing settings. Merge with the current configuration if you reuse resources.
+When a Parquet file lands under `otel/logs/`, S3 notifies SQS. LynxDB reads the file and writes its index under `indexes/otel/`. Keeping the two paths separate prevents the indexer from triggering itself.
 
-```shell
-export AWS_REGION=eu-north-1
-: "${BUCKET:?Set BUCKET to your test bucket name}"
-export BUCKET
-account=$(aws sts get-caller-identity --query Account --output text)
-base="arn:aws:sqs:${AWS_REGION}:$account"
-aws sqs create-queue --queue-name otel-failed
-attrs=$(jq -nc --arg target "${base}:otel-failed" '{
-  VisibilityTimeout:"60",
-  RedrivePolicy:({deadLetterTargetArn:$target,maxReceiveCount:"3"}|tojson)
-}')
-QUEUE_URL=$(aws sqs create-queue --queue-name otel-created \
-  --attributes "$attrs" --query QueueUrl --output text)
-export QUEUE_URL
+Use the AWS console and a new test bucket in `eu-north-1`.
 
-policy=$(jq -nc --arg q "${base}:otel-created" --arg acct "$account" \
-  --arg b "arn:aws:s3:::$BUCKET" '{
-  Version:"2012-10-17", Statement:[{
-    Effect:"Allow", Principal:{Service:"s3.amazonaws.com"},
-    Action:"sqs:SendMessage", Resource:$q,
-    Condition:{ArnEquals:{"aws:SourceArn":$b},
-               StringEquals:{"aws:SourceAccount":$acct}}
-  }]
-}')
-aws sqs set-queue-attributes --queue-url "$QUEUE_URL" \
-  --attributes "$(jq -nc --arg p "$policy" '{Policy:$p}')"
+1. **Create the queues.** In SQS, create two Standard queues in the same region and account as the bucket. Name them `otel-failed` and `otel-created`. On `otel-created`, select `otel-failed` as the dead-letter queue and set maximum receives to 3.
+2. **Allow S3 to send events.** Open the access policy for `otel-created`. Add the statement below to the existing `Statement` array.
+3. **Connect the bucket.** In S3, open the bucket's **Properties** and create an event notification. Choose **All object create events**, set the prefix to `otel/logs/` and the suffix to `.parquet`, then choose `otel-created` as the SQS destination.
+
+<details class="setup-note">
+<summary>Queue policy for step 2</summary>
+
+Replace `my-log-bucket` with your bucket name and both copies of `123456789012` with your AWS account ID.
+
+```json
+{
+  "Effect": "Allow",
+  "Principal": { "Service": "s3.amazonaws.com" },
+  "Action": "sqs:SendMessage",
+  "Resource": "arn:aws:sqs:eu-north-1:123456789012:otel-created",
+  "Condition": {
+    "ArnEquals": { "aws:SourceArn": "arn:aws:s3:::my-log-bucket" },
+    "StringEquals": { "aws:SourceAccount": "123456789012" }
+  }
+}
 ```
 
-Once the policy has propagated, route only new Parquet objects from the source directory. Restricting the prefix keeps sidecar writes out of the queue.
+</details>
+
+<details class="setup-note">
+<summary>Permissions for the LynxDB server role</summary>
+
+- **S3.** Grant `s3:ListBucket` for the two prefixes and `s3:GetObject` for their objects. Allow `s3:PutObject` only under `indexes/otel/`.
+- **SQS.** On `otel-created`, grant `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:ChangeMessageVisibility` and `sqs:GetQueueAttributes`.
+
+</details>
+
+### Start the indexer
+
+On the worker host, set the bucket name and paste the **queue URL** from the SQS console. The URL starts with `https://`.
 
 ```shell
-notification=$(jq -nc --arg q "${base}:otel-created" '{
-  QueueConfigurations:[{
-    QueueArn:$q, Events:["s3:ObjectCreated:*"],
-    Filter:{Key:{FilterRules:[
-      {Name:"prefix",Value:"otel/logs/"},
-      {Name:"suffix",Value:".parquet"}
-    ]}}
-  }]
-}')
-aws s3api put-bucket-notification-configuration --bucket "$BUCKET" \
-  --notification-configuration "$notification"
+export BUCKET=my-log-bucket
+export QUEUE_URL=https://sqs.eu-north-1.amazonaws.com/123456789012/otel-created
 ```
 
-Give the server role `s3:ListBucket` for the relevant prefixes, `s3:GetObject` for source and index objects, and `s3:PutObject` only under `indexes/otel/`. On the input queue grant `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:ChangeMessageVisibility` and `sqs:GetQueueAttributes`. The queue's redrive policy handles transfers to the dead-letter queue.
-
-Save this as `lynxdb.yaml` on the worker host. Pass the exported variables to the server process. The listener is local to the host.
+Save this as `lynxdb.yaml`.
 
 ```yaml
 listen: 127.0.0.1:3100
@@ -133,7 +130,6 @@ lake:
           format: aws_s3_notification
           visibility_timeout: 60s
           heartbeat_interval: 20s
-          max_delivery_attempts: 3
       source:
         bucket: "${BUCKET}"
         prefix: otel/logs/
@@ -152,9 +148,11 @@ lake:
         manifest_flush_interval: 5s
 ```
 
-Start the worker with `lynxdb server --config lynxdb.yaml`. The validation build gives each of these 16 workers a budget of 128 MiB from the 2 GiB indexing pool. The pool accounts for indexing allocations. It does not cap total process RSS.
+In the same shell, run `lynxdb server --config lynxdb.yaml`. Upload a new Parquet file to `otel/logs/`. Once the worker publishes the manifest, check for a new `.lxidx` file under `indexes/otel/v1/`. The original Parquet file stays in place.
 
-Run a one-time pass in another shell with the same bucket and region. Notifications cover new writes, so this pass picks up objects that predate the rule. In a 100-file overlap test, the live consumer and backfill skipped 51 existing objects between them and published exactly 100 entries.
+### Index older files
+
+Notifications cover new uploads. For files already in the bucket, run this once in another shell with the same `BUCKET` value. In a 100-file test, the live consumer and backfill skipped 51 existing objects between them and published exactly 100 entries.
 
 ```shell
 export LAKE="s3://$BUCKET/otel/logs/"

@@ -14,7 +14,7 @@ A fraud investigator has a trace ID from a payment dispute. Last month's applica
 
 On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.
 
-<figure class="fig">
+<figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-group">
 <div class="fig-head"><b>Exact trace ID</b><span>64 pruned, 1 scanned</span></div>

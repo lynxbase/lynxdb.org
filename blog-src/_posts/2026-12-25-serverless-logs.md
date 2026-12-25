@@ -14,7 +14,7 @@ A security engineer has a sample of denied requests from a gateway. The immediat
 
 Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start [LynxDB](https://lynxdb.org) where the data is accessible, read the necessary columns and exit. Here, **serverless** means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.
 
-<figure class="fig">
+<figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-group">
 <div class="fig-head"><b>Eight files visible to one query</b><span>32 blocks</span></div>
@@ -180,7 +180,7 @@ The December 25 AWS run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 
 | Trace lookup, S3 | 713.52 / 728.98 | 265.40 / 280.67 | 81 | 40 |
 | Trace lookup, NVMe | 448.51 / 477.66 | 199.04 / 216.63 | 81 | 0 |
 
-<figure class="fig">
+<figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-group">
 <div class="fig-head"><b>Count all rows</b><span>cold, milliseconds</span></div>

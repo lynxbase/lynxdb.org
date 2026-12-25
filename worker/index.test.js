@@ -54,6 +54,15 @@ test('the home page and blog pages map to their Markdown copies, files do not', 
   }
 });
 
+test('author profiles have Markdown copies', () => {
+  assert.equal(pageOf('/blog/@evgenii.orlov.md'), null);
+  for (const suffix of ['', '/']) {
+    assert.deepEqual(pageOf('/blog/@evgenii.orlov' + suffix), {
+      page: '/blog/@evgenii.orlov/', markdown: '/blog/@evgenii.orlov.md',
+    });
+  }
+});
+
 // the assets: every blog page and its Markdown copy, the rest 404
 const FILES = {
   '/': ['<!doctype html><title>LynxDB</title>', 'text/html'],
