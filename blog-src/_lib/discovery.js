@@ -230,7 +230,9 @@ export async function writeDiscovery({ directories, results, outputMode, increme
     ({ ...page, ...(await postMarkdown(result.inputPath, page)) })));
   // the list of posts changes when a post does; the home page has no date of its own and goes without
   blog.lastmod = posts.map(post => post.lastmod).sort().at(-1);
-  const pages = [home, blog, ...posts];
+  const profiles = results.filter(result => result.url?.startsWith('/@'))
+    .map(result => readPage(result.content, result.outputPath, output));
+  const pages = [home, blog, ...profiles, ...posts];
   const entry = (title, url, description) => `- ${markdownLink(title, url)}: ${description}`;
   const index = [
     '# LynxDB',
@@ -245,6 +247,7 @@ export async function writeDiscovery({ directories, results, outputMode, increme
     '',
     pageLink(home),
     pageLink(blog),
+    ...profiles.map(pageLink),
     '',
     '## Documentation and source',
     '',

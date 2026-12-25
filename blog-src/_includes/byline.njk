@@ -1,6 +1,7 @@
-{#- The authors of `post`: each a 24px avatar and the name, as in DuckDB's post header -#}
 <span class="byline">
   {%- for name in post.data.authors %}
-  <span class="byline__author">{% if site.authors[name].picture %}<img class="avatar" src="{{ toSite }}{{ site.authors[name].picture }}" alt="" width="24" height="24">{% endif %}{{ name }}</span>
+  {%- set author = site.authors[name] %}
+  {%- set tag = "a" if author.handle else "span" %}
+  <{{ tag }} class="byline__author"{% if author.handle %} href="{{ toBlog }}@{{ author.handle }}/" rel="author"{% endif %}>{% if author.picture %}<img class="avatar" src="{{ toSite }}{{ author.picture }}" alt="" width="24" height="24">{% endif %}{{ name }}</{{ tag }}>
   {%- endfor %}
 </span>

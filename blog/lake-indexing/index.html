@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>When can a Parquet indexer delete an SQS message? · LynxDB blog</title>
+<meta name="description" content="We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://lynxdb.org/blog/lake-indexing/">
+<link rel="alternate" type="text/markdown" href="https://lynxdb.org/blog/lake-indexing.md">
+<link rel="describedby" href="/llms.txt">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="LynxDB">
+<meta property="og:title" content="When can a Parquet indexer delete an SQS message?">
+<meta property="og:description" content="We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.">
+<meta property="og:url" content="https://lynxdb.org/blog/lake-indexing/">
+<meta property="og:image" content="https://lynxdb.org/blog/lake-indexing/thumb.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:tag" content="Storage">
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/lake-indexing/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/lake-indexing/#article","mainEntityOfPage":"https://lynxdb.org/blog/lake-indexing/","headline":"When can a Parquet indexer delete an SQS message?","description":"We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Storage"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/lake-indexing/thumb.png"}</script>
+<link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f1f3ef">
+<link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
+<link rel="preload" href="../../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/system.css">
+<link rel="stylesheet" href="../../assets/motion/motion.css">
+<script>(() => { let t = null; try { t = localStorage.getItem('lynxdb-theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })()</script>
+<style>
+:root {
+  --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
+  --p-accent: #227847; --p-accent-ink: #f1f3ef; --p-action: #227847; --p-action-ink: #f1f3ef;
+  --p-inv-bg: #171b17; --p-inv-surface: #232723; --p-inv-ink: #f1f3ef; --p-inv-muted: #969994;
+  --p-inv-accent: #227847; --p-inv-accent-ink: #f1f3ef; --p-inv-action: #227847; --p-inv-action-ink: #f1f3ef;
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+</style>
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../blog.css">
+</head>
+<body class="blog-page">
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30">LynxDB</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="../../#server">Server</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#engine">Engine</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#benchmark">Benchmark</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#ingest">Ingest</a></div>
+      <div class="nav__item">
+        <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Start</p>
+              <a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start<span>Run a first query</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">Pipe mode<span>Query files without a server</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/server-mode">Server mode<span>Keep logs on disk</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Reference</p>
+              <a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide<span>Commands and functions</span></a>
+              <a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data<span>Shippers, API and syslog</span></a>
+              <a href="https://docs.lynxdb.org/docs/api/overview">REST API<span>Query and ingest over HTTP</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="../" aria-current="true">Blog</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="https://benchmark.lynxdb.org/">Benchmarks</a>
+      <a class="btn btn--primary" href="../../#install">Install LynxDB</a>
+      <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main id="content" class="blog-main">
+<div class="wrap post">
+  <header class="post__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Storage</span></nav>
+    <h1 class="post__title">When can a Parquet indexer delete an SQS message?</h1>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </header>
+  <p class="post__lead">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
+  <nav class="series" aria-label="LynxDB on S3">
+    <strong>LynxDB on S3</strong>
+    <a href="../s3-storage/">1. Storage</a>
+    <a href="../lake-indexing/" aria-current="page">2. Indexing</a>
+    <a href="../serverless-logs/">3. Serverless</a>
+    <a href="../query-speed/">4. Query speed</a>
+  </nav>
+  <details class="toc toc--inline">
+    <summary>On this page</summary>
+    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#one-index-per-object-revision">One index per object revision</a></li><li><a href="#two-different-reasons-for-an-http-412">Two different reasons for an HTTP 412</a></li><li><a href="#kill-the-process-between-writes">Kill the process between writes</a></li><li><a href="#connect-s3-to-sqs">Connect S3 to SQS</a><ol><li><a href="#start-the-indexer">Start the indexer</a></li><li><a href="#index-older-files">Index older files</a></li></ol></li><li><a href="#check-publication-and-search-the-archive">Check publication and search the archive</a></li><li><a href="#the-cost-of-the-last-acknowledgement">The cost of the last acknowledgement</a></li></ol></nav>
+  </details>
+  <aside class="post__rail">
+    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#one-index-per-object-revision">One index per object revision</a></li><li><a href="#two-different-reasons-for-an-http-412">Two different reasons for an HTTP 412</a></li><li><a href="#kill-the-process-between-writes">Kill the process between writes</a></li><li><a href="#connect-s3-to-sqs">Connect S3 to SQS</a><ol><li><a href="#start-the-indexer">Start the indexer</a></li><li><a href="#index-older-files">Index older files</a></li></ol></li><li><a href="#check-publication-and-search-the-archive">Check publication and search the archive</a></li><li><a href="#the-cost-of-the-last-acknowledgement">The cost of the last acknowledgement</a></li></ol></nav>
+  </aside>
+  <article class="prose">
+<p>An investigator looking for a failed transaction needs the original log body, even if nobody has searched that month's archive since it landed. Copying every Parquet row into a second database buys a faster search at the price of another ingest pipeline and another retention policy. We kept the original S3 objects and gave the indexer permission to write only under a separate prefix.</p>
+<p>That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.</p>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-head"><b>A crash between two writes</b><span>40 Parquet objects</span></div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Sidecars written to S3</b><span>40 conditional PUTs succeeded. CURRENT still points to the old snapshot.</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-dash">
+<div class="fig-dash__label">Worker killed before manifest publication</div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>ack_mode = manifest</b><span>Receipts held by worker</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>SQS redelivery</b><span>40 retries find existing keys</span><em>40 HTTP 412 responses</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Publish CURRENT</b><span>40 manifest entries</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>ack_mode = sidecar</b><span>Receipts already deleted</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Backfill</b><span>Recover existing sidecars</span><em>0 source GETs</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Publish CURRENT</b><span>40 manifest entries</span></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<figcaption>Two crash tests on the validation build, each with 40 SQS messages. Both recovered every entry. Only the early acknowledgement path required a backfill.</figcaption>
+</figure>
+<h2 id="one-index-per-object-revision" tabindex="-1"><a class="heading-link" href="#one-index-per-object-revision">One index per object revision</a></h2>
+<p>Take a producer that closes a file every few seconds. S3 delivers an object-created event. LynxDB decodes the bucket and key, checks the configured source prefix and resolves the size and ETag. If the event already supplies both, the worker can avoid a metadata request. The key alone would be unsafe. A compactor can replace the object between notification and consumption.</p>
+<p>The worker starts at the end of the file. It reads up to 128 KiB to find the Parquet footer and uses the schema and column offsets there to plan the forward read. The validation build retains those bytes. If the whole object fits, the decoder already has its input. On a larger file, read-ahead stops where the saved tail begins. Every ranged read carries an <code class="nowrap">If-Match</code> condition on the source ETag.</p>
+<p>The decoder splits each row group into virtual blocks with a target of 16,384 rows. A block never crosses a row group. As pages pass through memory, the builder records byte ranges in <code class="nowrap">PageDir</code>, including for files where the producer omitted an offset index. It can later identify the pages that overlap a surviving block without storing a second copy of the log body.</p>
+<p>The resulting <code class="nowrap">.lxidx</code> file starts with a 64-byte <code class="nowrap">LXIX</code> v1 header. Filter groups, word directories and posting lists precede a metadata region called the hotcache. A 32-byte trailer locates that region. A reader can fetch the block directory and exact counts first, then decide which other regions to read. Set <code class="nowrap">puffin: true</code> to package the payload as a <code class="nowrap">lynxdb-lxidx-v1</code> blob in an Apache Iceberg Puffin file with <code class="nowrap">PFA1</code> magic. Writing that object alone does not commit an Iceberg snapshot.</p>
+<p>On 2,000 files containing four million rows, sidecars averaged 2,648 bytes. That works out to <strong>5.30 MB of sidecars for 235 MB of compressed Parquet, or 2.25%</strong>, excluding manifests. The writer's default limit is 5.5% per file. When space runs out it drops staged word indexes first, then optional filter groups, then value and time counts. If even the minimum layout exceeds the limit, the build fails. A small sidecar can therefore mean more work at query time.</p>
+<h2 id="two-different-reasons-for-an-http-412" tabindex="-1"><a class="heading-link" href="#two-different-reasons-for-an-http-412">Two different reasons for an HTTP 412</a></h2>
+<p>A failed conditional read means the source changed. In a test we overwrote a 150.4 MB object 450 ms into indexing. The next range request failed with 412. The worker fetched fresh metadata and indexed the replacement. Without the condition, offsets derived from one revision could point into compressed pages from another.</p>
+<p>A failed conditional <strong>write</strong> can mean another worker already did the work. The sidecar key includes a hash of the canonical source URI, the size and a sanitized ETag. The first four hexadecimal digits of the hash distribute keys across 65,536 possible directories. A create with <code class="nowrap">If-None-Match: *</code> wins once per key. A second worker can use the existing sidecar after a 412.</p>
+<p>Publication proceeds separately. The flusher merges pending entries into an immutable, Zstd-compressed <code class="nowrap">LXSM</code> v1 snapshot. It then updates <code>v1/_lxidx_manifest/CURRENT</code> to point to the new snapshot, conditional on the previous pointer's ETag. If another publisher advanced the pointer, the loser reloads the winning snapshot, merges its pending changes and retries. This compare-and-swap prevents two disjoint batches from silently replacing each other.</p>
+<p>Until readers see a matching manifest entry, they can scan the source Parquet directly. During one overwrite, the query reported a missing sidecar and returned the replacement rows before EventBridge caught up 1.2 seconds later. <strong>Queue lag changes the amount of work a reader does.</strong> A query that lists the source can still find the new file.</p>
+<h2 id="kill-the-process-between-writes" tabindex="-1"><a class="heading-link" href="#kill-the-process-between-writes">Kill the process between writes</a></h2>
+<p>We sent 40 messages, waited for sidecars to land and killed the process before publication. We repeated the test with each acknowledgement setting on the validation build.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Acknowledgement</th>
+<th>State after the kill</th>
+<th>Recovery</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="nowrap">manifest</code></td>
+<td>40 receipts held</td>
+<td>SQS redelivered all 40. Conditional writes recorded 40 races. The new manifest contained 40 entries.</td>
+</tr>
+<tr>
+<td><code class="nowrap">sidecar</code></td>
+<td>Receipts deleted, 40 unlisted objects</td>
+<td>A backfill found the existing objects and published 40 entries at epoch 1 with zero source Parquet GETs.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Early acknowledgement shifts work to reconciliation. The patched backfill probes deterministic keys and reads sidecar trailers to recover metadata. Schedule that pass if you choose <code class="nowrap">sidecar</code>. With Kafka the worker commits only contiguous completed offsets per partition. Finishing offset 102 cannot advance the committed position past an unfinished 101.</p>
+<p>A worker can also outlive its initial SQS visibility lease. One five-file envelope covered 752 MB and took 50.79 seconds to process on a single worker. A heartbeat every two seconds extended a seven-second lease with <code class="nowrap">ChangeMessageVisibility</code>. We saw zero redeliveries. Expiry is still possible during a network failure, so the conditional writes matter even when heartbeats are enabled.</p>
+<h2 id="connect-s3-to-sqs" tabindex="-1"><a class="heading-link" href="#connect-s3-to-sqs">Connect S3 to SQS</a></h2>
+<p>When a Parquet file lands under <code class="nowrap">otel/logs/</code>, S3 notifies SQS. LynxDB reads the file and writes its index under <code class="nowrap">indexes/otel/</code>. Keeping the two paths separate prevents the indexer from triggering itself.</p>
+<p>Use the AWS console and a new test bucket in <code class="nowrap">eu-north-1</code>.</p>
+<ol>
+<li><strong>Create the queues.</strong> In SQS, create two Standard queues in the same region and account as the bucket. Name them <code class="nowrap">otel-failed</code> and <code class="nowrap">otel-created</code>. On <code class="nowrap">otel-created</code>, select <code class="nowrap">otel-failed</code> as the dead-letter queue and set maximum receives to 3.</li>
+<li><strong>Allow S3 to send events.</strong> Open the access policy for <code class="nowrap">otel-created</code>. Add the statement below to the existing <code class="nowrap">Statement</code> array.</li>
+<li><strong>Connect the bucket.</strong> In S3, open the bucket's <strong>Properties</strong> and create an event notification. Choose <strong>All object create events</strong>, set the prefix to <code class="nowrap">otel/logs/</code> and the suffix to <code class="nowrap">.parquet</code>, then choose <code class="nowrap">otel-created</code> as the SQS destination.</li>
+</ol>
+<details class="setup-note">
+<summary>Queue policy for step 2</summary>
+<p>Replace <code class="nowrap">my-log-bucket</code> with your bucket name and both copies of <code class="nowrap">123456789012</code> with your AWS account ID.</p>
+<figure class="code" data-lang="json"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-json"><span class="token punctuation">{</span>
+  <span class="token property">"Effect"</span><span class="token operator">:</span> <span class="token string">"Allow"</span><span class="token punctuation">,</span>
+  <span class="token property">"Principal"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"Service"</span><span class="token operator">:</span> <span class="token string">"s3.amazonaws.com"</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token property">"Action"</span><span class="token operator">:</span> <span class="token string">"sqs:SendMessage"</span><span class="token punctuation">,</span>
+  <span class="token property">"Resource"</span><span class="token operator">:</span> <span class="token string">"arn:aws:sqs:eu-north-1:123456789012:otel-created"</span><span class="token punctuation">,</span>
+  <span class="token property">"Condition"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+    <span class="token property">"ArnEquals"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"aws:SourceArn"</span><span class="token operator">:</span> <span class="token string">"arn:aws:s3:::my-log-bucket"</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+    <span class="token property">"StringEquals"</span><span class="token operator">:</span> <span class="token punctuation">{</span> <span class="token property">"aws:SourceAccount"</span><span class="token operator">:</span> <span class="token string">"123456789012"</span> <span class="token punctuation">}</span>
+  <span class="token punctuation">}</span>
+<span class="token punctuation">}</span></code></pre></figure>
+</details>
+<details class="setup-note">
+<summary>Permissions for the LynxDB server role</summary>
+<ul>
+<li><strong>S3.</strong> Grant <code class="nowrap">s3:ListBucket</code> for the two prefixes and <code class="nowrap">s3:GetObject</code> for their objects. Allow <code class="nowrap">s3:PutObject</code> only under <code class="nowrap">indexes/otel/</code>.</li>
+<li><strong>SQS.</strong> On <code class="nowrap">otel-created</code>, grant <code class="nowrap">sqs:ReceiveMessage</code>, <code class="nowrap">sqs:DeleteMessage</code>, <code>sqs:ChangeMessageVisibility</code> and <code class="nowrap">sqs:GetQueueAttributes</code>.</li>
+</ul>
+</details>
+<h3 id="start-the-indexer" tabindex="-1"><a class="heading-link" href="#start-the-indexer">Start the indexer</a></h3>
+<p>On the worker host, set the bucket name and paste the <strong>queue URL</strong> from the SQS console. The URL starts with <code class="nowrap">https://</code>.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token builtin class-name">export</span> <span class="token assign-left variable">BUCKET</span><span class="token operator">=</span>my-log-bucket
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">QUEUE_URL</span><span class="token operator">=</span>https://sqs.eu-north-1.amazonaws.com/123456789012/otel-created</code></pre></figure>
+<p>Save this as <code class="nowrap">lynxdb.yaml</code>.</p>
+<figure class="code" data-lang="yaml"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-yaml"><span class="token key atrule">listen</span><span class="token punctuation">:</span> 127.0.0.1<span class="token punctuation">:</span><span class="token number">3100</span>
+<span class="token key atrule">data_dir</span><span class="token punctuation">:</span> ./lake<span class="token punctuation">-</span>worker
+<span class="token key atrule">lake</span><span class="token punctuation">:</span>
+  <span class="token key atrule">max_total_memory</span><span class="token punctuation">:</span> 4gb
+  <span class="token key atrule">indexers</span><span class="token punctuation">:</span>
+    <span class="token punctuation">-</span> <span class="token key atrule">name</span><span class="token punctuation">:</span> otel
+      <span class="token key atrule">enabled</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+      <span class="token key atrule">queue</span><span class="token punctuation">:</span>
+        <span class="token key atrule">type</span><span class="token punctuation">:</span> sqs
+        <span class="token key atrule">sqs</span><span class="token punctuation">:</span>
+          <span class="token key atrule">queue_url</span><span class="token punctuation">:</span> <span class="token string">"${QUEUE_URL}"</span>
+          <span class="token key atrule">region</span><span class="token punctuation">:</span> eu<span class="token punctuation">-</span>north<span class="token punctuation">-</span><span class="token number">1</span>
+          <span class="token key atrule">format</span><span class="token punctuation">:</span> aws_s3_notification
+          <span class="token key atrule">visibility_timeout</span><span class="token punctuation">:</span> 60s
+          <span class="token key atrule">heartbeat_interval</span><span class="token punctuation">:</span> 20s
+      <span class="token key atrule">source</span><span class="token punctuation">:</span>
+        <span class="token key atrule">bucket</span><span class="token punctuation">:</span> <span class="token string">"${BUCKET}"</span>
+        <span class="token key atrule">prefix</span><span class="token punctuation">:</span> otel/logs/
+        <span class="token key atrule">region</span><span class="token punctuation">:</span> eu<span class="token punctuation">-</span>north<span class="token punctuation">-</span><span class="token number">1</span>
+      <span class="token key atrule">sidecar_store</span><span class="token punctuation">:</span>
+        <span class="token key atrule">type</span><span class="token punctuation">:</span> s3
+        <span class="token key atrule">s3</span><span class="token punctuation">:</span>
+          <span class="token key atrule">bucket</span><span class="token punctuation">:</span> <span class="token string">"${BUCKET}"</span>
+          <span class="token key atrule">prefix</span><span class="token punctuation">:</span> indexes/otel/
+          <span class="token key atrule">region</span><span class="token punctuation">:</span> eu<span class="token punctuation">-</span>north<span class="token punctuation">-</span><span class="token number">1</span>
+      <span class="token key atrule">options</span><span class="token punctuation">:</span>
+        <span class="token key atrule">workers</span><span class="token punctuation">:</span> <span class="token number">16</span>
+        <span class="token key atrule">max_memory</span><span class="token punctuation">:</span> 2gb
+        <span class="token key atrule">ack_mode</span><span class="token punctuation">:</span> manifest
+        <span class="token key atrule">manifest_flush_every</span><span class="token punctuation">:</span> <span class="token number">128</span>
+        <span class="token key atrule">manifest_flush_interval</span><span class="token punctuation">:</span> 5s</code></pre></figure>
+<p>In the same shell, run <code>lynxdb server --config lynxdb.yaml</code>. Upload a new Parquet file to <code class="nowrap">otel/logs/</code>. Once the worker publishes the manifest, check for a new <code class="nowrap">.lxidx</code> file under <code class="nowrap">indexes/otel/v1/</code>. The original Parquet file stays in place.</p>
+<h3 id="index-older-files" tabindex="-1"><a class="heading-link" href="#index-older-files">Index older files</a></h3>
+<p>Notifications cover new uploads. For files already in the bucket, run this once in another shell with the same <code class="nowrap">BUCKET</code> value. In a 100-file test, the live consumer and backfill skipped 51 existing objects between them and published exactly 100 entries.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token builtin class-name">export</span> <span class="token assign-left variable">LAKE</span><span class="token operator">=</span><span class="token string">"s3://<span class="token variable">$BUCKET</span>/otel/logs/"</span>
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">INDEX</span><span class="token operator">=</span><span class="token string">"s3://<span class="token variable">$BUCKET</span>/indexes/otel/"</span>
+lynxdb index-lake <span class="token string">"<span class="token variable">$LAKE</span>"</span> --index-prefix <span class="token string">"<span class="token variable">$INDEX</span>"</span> <span class="token punctuation">\</span>
+  <span class="token parameter variable">--region</span> eu-north-1 <span class="token parameter variable">--workers</span> <span class="token number">8</span> --max-memory 2gb</code></pre></figure>
+<h2 id="check-publication-and-search-the-archive" tabindex="-1"><a class="heading-link" href="#check-publication-and-search-the-archive">Check publication and search the archive</a></h2>
+<p>Run the following on the server with <code class="nowrap">lynxdb query</code> or <code class="nowrap">lynxdb sql</code>. The table shows two rows projected from the benchmark capture after pausing both indexers. On the example server the indexer name is <code class="nowrap">otel</code>.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.lake_indexers
+<span class="token pipe">|</span> <span class="token keyword">fields</span> name<span class="token punctuation">,</span> files_indexed<span class="token punctuation">,</span> files_dlq<span class="token punctuation">,</span> manifest_epoch
+<span class="token pipe">|</span> <span class="token keyword">sort</span> name</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> name<span class="token punctuation">,</span> files_indexed<span class="token punctuation">,</span> files_dlq<span class="token punctuation">,</span> manifest_epoch
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span>lake_indexers <span class="token keyword">ORDER</span> <span class="token keyword">BY</span> name</code></pre></figure>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-table"><span class="t-d">┌───────────┬───────────────┬────────────────┬─────────────────────┐</span>
+<span class="t-d">│</span><b> files_dlq </b><span class="t-d">│</span><b> files_indexed </b><span class="t-d">│</span><b> manifest_epoch </b><span class="t-d">│</span><b> name                </b><span class="t-d">│</span>
+<span class="t-d">├───────────┼───────────────┼────────────────┼─────────────────────┤</span>
+<span class="t-d">│</span><span class="t-n">         0 </span><span class="t-d">│</span><span class="t-n">         2,000 </span><span class="t-d">│</span><span class="t-n">             17 </span><span class="t-d">│</span> ceiling_patched_w16 <span class="t-d">│</span>
+<span class="t-d">│</span><span class="t-n">         0 </span><span class="t-d">│</span><span class="t-n">         2,000 </span><span class="t-d">│</span><span class="t-n">              9 </span><span class="t-d">│</span> ceiling_patched_w32 <span class="t-d">│</span>
+<span class="t-d">└───────────┴───────────────┴────────────────┴─────────────────────┘</span></span></code></pre></figure>
+<p>If <code class="nowrap">files_dlq</code> increases, inspect the failed deliveries before replaying them. Three damaged Parquet files and two malformed envelopes reached the dead-letter queue after three attempts each. All ten healthy files in that batch finished.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.lake_indexer_errors
+<span class="token pipe">|</span> <span class="token keyword">where</span> action <span class="token operator">=</span> <span class="token string">"left_for_sqs_dlq"</span>
+<span class="token pipe">|</span> <span class="token keyword">fields</span> ts<span class="token punctuation">,</span> indexer<span class="token punctuation">,</span> source_uri<span class="token punctuation">,</span> attempts<span class="token punctuation">,</span> error</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> ts<span class="token punctuation">,</span> indexer<span class="token punctuation">,</span> source_uri<span class="token punctuation">,</span> attempts<span class="token punctuation">,</span> error
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span>lake_indexer_errors
+<span class="token keyword">WHERE</span> <span class="token keyword">action</span> <span class="token operator">=</span> <span class="token string">'left_for_sqs_dlq'</span></code></pre></figure>
+<p>For the archive itself, pass the next query as the final argument to <code class="nowrap">lynxdb query</code> for PPL or <code class="nowrap">lynxdb sql</code> for SQL. Save the selected expression below as <code class="nowrap">incident.ppl</code> or <code class="nowrap">incident.sql</code> and run the matching command.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell">lynxdb query <span class="token parameter variable">--lake</span> <span class="token string">"<span class="token variable">$LAKE</span>"</span> --index-prefix <span class="token string">"<span class="token variable">$INDEX</span>"</span> <span class="token punctuation">\</span>
+  <span class="token parameter variable">--region</span> eu-north-1 --cache-dir ./lake-cache <span class="token parameter variable">--analyze</span> <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> incident.ppl<span class="token variable">)</span></span>"</span>
+lynxdb sql <span class="token parameter variable">--lake</span> <span class="token string">"<span class="token variable">$LAKE</span>"</span> --index-prefix <span class="token string">"<span class="token variable">$INDEX</span>"</span> <span class="token punctuation">\</span>
+  <span class="token parameter variable">--region</span> eu-north-1 --cache-dir ./lake-cache <span class="token parameter variable">--analyze</span> <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> incident.sql<span class="token variable">)</span></span>"</span></code></pre></figure>
+<p>The incident search matches two patterns in an OpenTelemetry log body. In both dialects each underscore matches any one character. For example, <code class="nowrap">deadlockAtxA99481</code> also matches the first pattern. Inspect the matching bodies before treating the count as evidence for one specific ID.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>main
+<span class="token pipe">|</span> <span class="token keyword">where</span> <span class="token function">like</span><span class="token punctuation">(</span>body<span class="token punctuation">,</span> <span class="token string">"%deadlock_tx_99481%"</span><span class="token punctuation">)</span>
+     <span class="token keyword">or</span> <span class="token function">like</span><span class="token punctuation">(</span>body<span class="token punctuation">,</span> <span class="token string">"%oom_killer_invoked_shard_42%"</span><span class="token punctuation">)</span>
+<span class="token pipe">|</span> <span class="token keyword">stats</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token keyword">by</span> severity_text</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token operator">*</span><span class="token punctuation">)</span> <span class="token keyword">AS</span> <span class="token string">"count()"</span><span class="token punctuation">,</span> severity_text <span class="token keyword">FROM</span> main
+<span class="token keyword">WHERE</span> body <span class="token operator">LIKE</span> <span class="token string">'%deadlock_tx_99481%'</span>
+   <span class="token operator">OR</span> body <span class="token operator">LIKE</span> <span class="token string">'%oom_killer_invoked_shard_42%'</span>
+<span class="token keyword">GROUP</span> <span class="token keyword">BY</span> severity_text</code></pre></figure>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-table"><span class="t-d">┌─────────┬───────────────┐</span>
+<span class="t-d">│</span><b> count() </b><span class="t-d">│</span><b> severity_text </b><span class="t-d">│</span>
+<span class="t-d">├─────────┼───────────────┤</span>
+<span class="t-d">│</span><span class="t-n">       1 </span><span class="t-d">│</span> ERROR         <span class="t-d">│</span>
+<span class="t-d">│</span><span class="t-n">       1 </span><span class="t-d">│</span> FATAL         <span class="t-d">│</span>
+<span class="t-d">└─────────┴───────────────┘</span></span>
+<span class="t-d">(2 rows)</span></code></pre></figure>
+<p>On the 20-file, one-million-row OTel corpus (56.21 MB, half Snappy and half Zstd) on the Graviton host described below, the warm PPL run visited two Tier 1 blocks and issued zero remote GETs. A cold reader still needs the matching pages. The <a href="/blog/serverless-logs/">serverless query walkthrough</a> measures that difference.</p>
+<h2 id="the-cost-of-the-last-acknowledgement" tabindex="-1"><a class="heading-link" href="#the-cost-of-the-last-acknowledgement">The cost of the last acknowledgement</a></h2>
+<p>We ran the burst in Stockholm on December 25, 2026 on one <code class="nowrap">m7gd.2xlarge</code> with eight Graviton3 vCPUs, 32 GiB RAM, XFS on local NVMe and an S3 gateway endpoint. Each of 2,000 <code class="nowrap">lynxdb_v1</code> messages described one Parquet file. Half used Zstd and half Snappy. The mean was 117.5 KB. These results compare development build <code class="nowrap">0d26260e</code> with the AWS validation branch, using Go 1.27.5 with NEON. Direct S3 notifications above use a different envelope.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Measurement</th>
+<th style="text-align:right">Baseline, 16 workers</th>
+<th style="text-align:right">Patched, 16</th>
+<th style="text-align:right">Patched, 32</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flush threshold, entries</td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">128</td>
+<td style="text-align:right">256</td>
+</tr>
+<tr>
+<td>Active drain</td>
+<td style="text-align:right">23.114 s</td>
+<td style="text-align:right">11.155 s</td>
+<td style="text-align:right">5.515 s</td>
+</tr>
+<tr>
+<td>Files/s while draining</td>
+<td style="text-align:right">86.53</td>
+<td style="text-align:right">179.29</td>
+<td style="text-align:right">362.62</td>
+</tr>
+<tr>
+<td>Compressed MB/s</td>
+<td style="text-align:right">10.17</td>
+<td style="text-align:right">21.07</td>
+<td style="text-align:right">42.61</td>
+</tr>
+<tr>
+<td>Final manifest durable</td>
+<td style="text-align:right">23.367 s</td>
+<td style="text-align:right">15.295 s</td>
+<td style="text-align:right">10.263 s</td>
+</tr>
+<tr>
+<td>Peak RSS</td>
+<td style="text-align:right">411.6 MiB</td>
+<td style="text-align:right">409.7 MiB</td>
+<td style="text-align:right">596.8 MiB</td>
+</tr>
+<tr>
+<td>Source GETs</td>
+<td style="text-align:right">4,000</td>
+<td style="text-align:right">2,000</td>
+<td style="text-align:right">2,000</td>
+</tr>
+<tr>
+<td>Manifest snapshots</td>
+<td style="text-align:right">88</td>
+<td style="text-align:right">17</td>
+<td style="text-align:right">9</td>
+</tr>
+<tr>
+<td>SQS delete calls</td>
+<td style="text-align:right">2,000</td>
+<td style="text-align:right">about 201</td>
+<td style="text-align:right">about 201</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Sidecars written during the burst</b><span>files per second</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Baseline, 16</span><span class="fig-track"><i style="--w: 21.63%"></i></span><b>86.53</b></li>
+<li class="fig-bar"><span>Patched, 16</span><span class="fig-track"><i style="--w: 44.82%"></i></span><b>179.29</b></li>
+<li class="fig-bar is-lx"><span>Patched, 32</span><span class="fig-track"><i style="--w: 90.66%"></i></span><b>362.62</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">100</i><i style="--x: 50%">200</i><i style="--x: 75%">300</i><i style="--x: 100%">400</i></span></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Time until all entries were published</b><span>seconds</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Baseline, 16</span><span class="fig-track"><i style="--w: 97.36%"></i></span><b>23.367 s</b></li>
+<li class="fig-bar"><span>Patched, 16</span><span class="fig-track"><i style="--w: 63.73%"></i></span><b>15.295 s</b></li>
+<li class="fig-bar is-lx"><span>Patched, 32</span><span class="fig-track"><i style="--w: 42.76%"></i></span><b>10.263 s</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">6</i><i style="--x: 50%">12</i><i style="--x: 75%">18</i><i style="--x: 100%">24</i></span></div>
+</div>
+</div>
+<figcaption>The same 2,000 files, 235 MB of compressed Parquet, on one m7gd.2xlarge. The first two runs used a 128-entry flush threshold. The 32-worker run used 256.</figcaption>
+</figure>
+<p>At fixed concurrency, throughput doubled. Reusing the footer buffer halved the measured source requests. Moving manifest publication off the workers let a background loop combine pending entries while workers started the next file. Cumulative mutex delay fell from 118,960 ms to 34.02 ms. The first number exceeds wall time because multiple goroutines waited together.</p>
+<p>At 32 workers the final partial batch waited for the five-second flush timer. Measured through durable publication the rate was <strong>194.9 files/s</strong>. Use that number to estimate the time to finish a finite backlog. Use the active rate to estimate instance time only if work keeps arriving.</p>
+<p>At the run's rates, scaling the patched request counts to 100,000 files gives 100,450 S3 reads at $0.0004 per thousand, 100,900 writes at $0.005 per thousand and about 20,250 SQS consumer calls at $0.40 per million. The sum is <strong>$0.5528 in API charges</strong>. At $0.4536 per instance-hour, 276 seconds of active compute adds about $0.0347, bringing the projection to <strong>$0.5875</strong>. It excludes producer sends, idle time, storage and subsequent queries.</p>
+<p>About 91% of those API dollars pay for writes. Even a worker that reads every source byte for free still spends $0.50 writing one sidecar per file. If you control the producer, measure the effect of closing fewer, larger files before adding another worker.</p>
+
+  </article>
+  <p class="post__end"><a class="back-link" href="../"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M11 6H3M6.5 2.5 3 6l3.5 3.5"/></svg>All posts</a></p>
+</div>
+<aside class="more" aria-labelledby="more-h">
+  <div class="wrap">
+    <div class="more__head"><h2 id="more-h">More posts</h2><a class="link" href="../">All posts</a></div>
+    <div class="card-grid"><article class="card-post">
+  <div class="card-post__media"><img src="../s3-storage/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
+    <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../serverless-logs/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
+    <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../query-speed/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
+    <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+
+    </div>
+  </div>
+</aside>
+
+</main>
+
+<footer class="footer closing blog-close" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head">
+        <h2 id="close-h">Start with one log file</h2>
+        <p class="t-lead">Install the binary, then pipe a file into <code>lynxdb query</code>.</p>
+        <div class="close__row">
+          <div class="cmd close__cmd"><code>curl -fsSL https://lynxdb.org/install.sh | sh</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the install command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+          <a class="btn btn--primary" href="../../#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
+        </div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../../#server">Server</a></li><li><a href="../../#engine">Engine</a></li><li><a href="../../#benchmark">Benchmark</a></li><li><a href="../../#ingest">Ingest</a></li><li><a href="../">Blog</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
+        <div class="span-2 footer__col">
+          <h3>LynxDB on S3</h3>
+          <ul>
+            <li><a href="../s3-storage/">Storage</a></li>
+            <li><a href="../lake-indexing/">Indexing</a></li>
+            <li><a href="../serverless-logs/">Serverless</a></li>
+            <li><a href="../query-speed/">Query speed</a></li></ul>
+        </div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 LynxDB &nbsp; Apache 2.0 &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.bsky.social">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
+        <a class="feed-link" href="../feed.xml">Blog feed</a>
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" role="status" data-copy-status></span>
+</footer>
+
+
+<script type="module" src="../../theme.js"></script>
+<script type="module" src="../blog.js"></script>
+</body>
+</html>

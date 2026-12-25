@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>When should a log query outlive its process? · LynxDB blog</title>
+<meta name="description" content="A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://lynxdb.org/blog/serverless-logs/">
+<link rel="alternate" type="text/markdown" href="https://lynxdb.org/blog/serverless-logs.md">
+<link rel="describedby" href="/llms.txt">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="LynxDB">
+<meta property="og:title" content="When should a log query outlive its process?">
+<meta property="og:description" content="A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.">
+<meta property="og:url" content="https://lynxdb.org/blog/serverless-logs/">
+<meta property="og:image" content="https://lynxdb.org/blog/serverless-logs/thumb.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:tag" content="Using LynxDB">
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/serverless-logs/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/serverless-logs/#article","mainEntityOfPage":"https://lynxdb.org/blog/serverless-logs/","headline":"When should a log query outlive its process?","description":"A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Using LynxDB"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/serverless-logs/thumb.png"}</script>
+<link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f1f3ef">
+<link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
+<link rel="preload" href="../../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/system.css">
+<link rel="stylesheet" href="../../assets/motion/motion.css">
+<script>(() => { let t = null; try { t = localStorage.getItem('lynxdb-theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })()</script>
+<style>
+:root {
+  --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
+  --p-accent: #227847; --p-accent-ink: #f1f3ef; --p-action: #227847; --p-action-ink: #f1f3ef;
+  --p-inv-bg: #171b17; --p-inv-surface: #232723; --p-inv-ink: #f1f3ef; --p-inv-muted: #969994;
+  --p-inv-accent: #227847; --p-inv-accent-ink: #f1f3ef; --p-inv-action: #227847; --p-inv-action-ink: #f1f3ef;
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+</style>
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../blog.css">
+</head>
+<body class="blog-page">
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30">LynxDB</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="../../#server">Server</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#engine">Engine</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#benchmark">Benchmark</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#ingest">Ingest</a></div>
+      <div class="nav__item">
+        <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Start</p>
+              <a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start<span>Run a first query</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">Pipe mode<span>Query files without a server</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/server-mode">Server mode<span>Keep logs on disk</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Reference</p>
+              <a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide<span>Commands and functions</span></a>
+              <a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data<span>Shippers, API and syslog</span></a>
+              <a href="https://docs.lynxdb.org/docs/api/overview">REST API<span>Query and ingest over HTTP</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="../" aria-current="true">Blog</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="https://benchmark.lynxdb.org/">Benchmarks</a>
+      <a class="btn btn--primary" href="../../#install">Install LynxDB</a>
+      <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main id="content" class="blog-main">
+<div class="wrap post">
+  <header class="post__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Using LynxDB</span></nav>
+    <h1 class="post__title">When should a log query outlive its process?</h1>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
+  </header>
+  <p class="post__lead">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
+  <nav class="series" aria-label="LynxDB on S3">
+    <strong>LynxDB on S3</strong>
+    <a href="../s3-storage/">1. Storage</a>
+    <a href="../lake-indexing/">2. Indexing</a>
+    <a href="../serverless-logs/" aria-current="page">3. Serverless</a>
+    <a href="../query-speed/">4. Query speed</a>
+  </nav>
+  <details class="toc toc--inline">
+    <summary>On this page</summary>
+    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#check-the-question-on-four-lines">Check the question on four lines</a></li><li><a href="#a-round-trip-that-kept-the-count-and-lost-a-key">A round trip that kept the count and lost a key</a></li><li><a href="#move-the-query-to-s3">Move the query to S3</a></li><li><a href="#what-a-count-can-skip">What a count can skip</a></li><li><a href="#measure-the-lifetime-of-the-cache">Measure the lifetime of the cache</a></li><li><a href="#when-a-process-should-stay-up">When a process should stay up</a></li><li><a href="#give-an-agent-a-schema-check">Give an agent a schema check</a></li></ol></nav>
+  </details>
+  <aside class="post__rail">
+    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#check-the-question-on-four-lines">Check the question on four lines</a></li><li><a href="#a-round-trip-that-kept-the-count-and-lost-a-key">A round trip that kept the count and lost a key</a></li><li><a href="#move-the-query-to-s3">Move the query to S3</a></li><li><a href="#what-a-count-can-skip">What a count can skip</a></li><li><a href="#measure-the-lifetime-of-the-cache">Measure the lifetime of the cache</a></li><li><a href="#when-a-process-should-stay-up">When a process should stay up</a></li><li><a href="#give-an-agent-a-schema-check">Give an agent a schema check</a></li></ol></nav>
+  </aside>
+  <article class="prose">
+<p>A security engineer has a sample of denied requests from a gateway. The immediate question is which services were affected. Tomorrow an auditor might ask for the same breakdown for every day since a credential was issued. A dashboard polling every ten seconds would ask it 8,640 times a day.</p>
+<p>Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start <a href="https://lynxdb.org">LynxDB</a> where the data is accessible, read the necessary columns and exit. Here, <strong>serverless</strong> means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.</p>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Eight files visible to one query</b><span>32 blocks</span></div>
+<div class="fig-strip" aria-hidden="true" style="--cols:32"><div class="fig-ranges is-over"><span style="--c:1;--n:24">6 indexed files</span><span style="--c:25;--n:8">2 raw</span></div><div class="fig-blocks"><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-meta"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i><i class="is-read"></i></div></div>
+<ul class="fig-legend is-row"><li><i class="is-meta"></i>24 from metadata</li><li><i class="is-read"></i>8 from Parquet</li></ul>
+</div>
+<div class="fig-cols">
+<div class="fig-box"><b>Tier 0 · sidecar counts</b><span>0 Parquet GETs</span><em>300,000 rows</em></div>
+<div class="fig-box"><b>Tier 2 · raw scan</b><span>2 Parquet GETs</span><em>100,000 rows</em></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Combined count</b><span>300,000 + 100,000 = 400,000 rows</span></div>
+</div>
+</div>
+<figcaption>A count while files were landing. Each square is one block. The eight files in the listing had 50,000 rows each. The two files still waiting for indexes contributed 100,000 rows.</figcaption>
+</figure>
+<h2 id="check-the-question-on-four-lines" tabindex="-1"><a class="heading-link" href="#check-the-question-on-four-lines">Check the question on four lines</a></h2>
+<p>The examples use the December 25 development build at 0d26260e. Check for <code class="nowrap">--lake</code> in <code class="nowrap">lynxdb query --help</code> and for <code class="nowrap">lynxdb sql</code> before using them. Start with a file small enough to spot a missing group.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token function">cat</span> <span class="token operator">></span> auth.ndjson <span class="token operator">&lt;&lt;</span><span class="token string">'EOF'
+{"service":"api","status":403,"trace_id":"a1","message":"access denied"}
+{"service":"api","status":403,"trace_id":"b2","message":"access denied"}
+{"service":"billing","status":403,"trace_id":"c3","message":"access denied"}
+{"service":"api","status":200,"trace_id":"d4","message":"ok"}
+EOF</span></code></pre></figure>
+<p>Save the selected query as <code class="nowrap">denied.ppl</code> or <code class="nowrap">denied.sql</code>. The service name breaks ties so two runs over the same input return equal counts in the same order.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>main
+<span class="token pipe">|</span> <span class="token keyword">where</span> status <span class="token operator">=</span> <span class="token number">403</span>
+<span class="token pipe">|</span> <span class="token keyword">stats</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token keyword">as</span> denied <span class="token keyword">by</span> service
+<span class="token pipe">|</span> <span class="token keyword">sort</span> <span class="token operator">-</span>denied<span class="token punctuation">,</span> <span class="token operator">+</span>service</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> service<span class="token punctuation">,</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token operator">*</span><span class="token punctuation">)</span> <span class="token keyword">AS</span> denied
+<span class="token keyword">FROM</span> main
+<span class="token keyword">WHERE</span> <span class="token keyword">status</span> <span class="token operator">=</span> <span class="token number">403</span>
+<span class="token keyword">GROUP</span> <span class="token keyword">BY</span> service
+<span class="token keyword">ORDER</span> <span class="token keyword">BY</span> denied <span class="token keyword">DESC</span><span class="token punctuation">,</span> service</code></pre></figure>
+<p>Use the command matching the file. Both bind the local input to <code class="nowrap">main</code>.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell">lynxdb query <span class="token parameter variable">--file</span> auth.ndjson <span class="token parameter variable">--format</span> table --no-stats <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> denied.ppl<span class="token variable">)</span></span>"</span>
+lynxdb sql <span class="token parameter variable">--file</span> auth.ndjson <span class="token parameter variable">--format</span> table --no-stats <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> denied.sql<span class="token variable">)</span></span>"</span></code></pre></figure>
+<p>Both dialects printed the following rows locally.</p>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-table"><span class="t-d">┌────────┬─────────┐</span>
+<span class="t-d">│</span><b> denied </b><span class="t-d">│</span><b> service </b><span class="t-d">│</span>
+<span class="t-d">├────────┼─────────┤</span>
+<span class="t-d">│</span><span class="t-n">      2 </span><span class="t-d">│</span> api     <span class="t-d">│</span>
+<span class="t-d">│</span><span class="t-n">      1 </span><span class="t-d">│</span> billing <span class="t-d">│</span>
+<span class="t-d">└────────┴─────────┘</span></span>
+<span class="t-d">(2 rows)</span></code></pre></figure>
+<p>The two groups account for three of four requests. A check that compares only the number of groups would miss a dropped API request. For an automated investigation, capture <code class="nowrap">--format json</code> as one object per line on stdout, keep diagnostics on stderr and check the exit code before consuming either. Use <code class="nowrap">--format markdown</code> when attaching the same result to an incident report.</p>
+<h2 id="a-round-trip-that-kept-the-count-and-lost-a-key" tabindex="-1"><a class="heading-link" href="#a-round-trip-that-kept-the-count-and-lost-a-key">A round trip that kept the count and lost a key</a></h2>
+<p>As a check, we exported those four rows to local Parquet on macOS arm64 with the same development revision. Save this projection as <code class="nowrap">export.ppl</code> or <code class="nowrap">export.sql</code>.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>main <span class="token pipe">|</span> <span class="token keyword">fields</span> service<span class="token punctuation">,</span> status<span class="token punctuation">,</span> trace_id<span class="token punctuation">,</span> message</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> service<span class="token punctuation">,</span> <span class="token keyword">status</span><span class="token punctuation">,</span> trace_id<span class="token punctuation">,</span> message <span class="token keyword">FROM</span> main</code></pre></figure>
+<p>Run either export and repeat the original aggregation against the new file.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell">lynxdb query <span class="token parameter variable">--file</span> auth.ndjson <span class="token parameter variable">-F</span> parquet <span class="token parameter variable">-o</span> auth.parquet <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> export.ppl<span class="token variable">)</span></span>"</span>
+lynxdb query <span class="token parameter variable">--file</span> auth.parquet <span class="token parameter variable">-F</span> table --no-stats <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> denied.ppl<span class="token variable">)</span></span>"</span></code></pre></figure>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell">lynxdb sql <span class="token parameter variable">--file</span> auth.ndjson <span class="token parameter variable">-F</span> parquet <span class="token parameter variable">-o</span> auth.parquet <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> export.sql<span class="token variable">)</span></span>"</span>
+lynxdb sql <span class="token parameter variable">--file</span> auth.parquet <span class="token parameter variable">-F</span> table --no-stats <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> denied.sql<span class="token variable">)</span></span>"</span></code></pre></figure>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-table"><span class="t-d">┌────────┬─────────┐</span>
+<span class="t-d">│</span><b> denied </b><span class="t-d">│</span><b> service </b><span class="t-d">│</span>
+<span class="t-d">├────────┼─────────┤</span>
+<span class="t-d">│</span><span class="t-n">      2 </span><span class="t-d">│</span> api     <span class="t-d">│</span>
+<span class="t-d">│</span><span class="t-n">      1 </span><span class="t-d">│</span>         <span class="t-d">│</span>
+<span class="t-d">└────────┴─────────┘</span></span>
+<span class="t-d">(2 rows)</span></code></pre></figure>
+<p><strong>Both runs lost the billing label on the denied request.</strong> The two exports were byte-identical. Reading the file directly with the project's Parquet library also showed an empty first service and paired <code class="nowrap">billing</code> with status 200. This narrows the failure to the export or shared Parquet handling. It does not isolate a cause. Both group counts and their sum survived, so even comparing the two dialects would miss the error.</p>
+<p>Keep the original NDJSON and check the mapping from trace ID to service and status before relying on a converted archive. The S3 measurements below used existing Parquet inputs, independent of this local export.</p>
+<h2 id="move-the-query-to-s3" tabindex="-1"><a class="heading-link" href="#move-the-query-to-s3">Move the query to S3</a></h2>
+<p>Suppose the archive stores these fields as Parquet with an integer status column. Pick a closed day and a separate writable prefix for indexes. Give the CLI identity list and read access to that day's objects and read and write access to the index prefix. Substitute your bucket names below. Run these commands in the same region as the archive to keep cross-region transfers out of the comparison.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token builtin class-name">export</span> <span class="token assign-left variable">AWS_REGION</span><span class="token operator">=</span>eu-north-1
+<span class="token assign-left variable">lake</span><span class="token operator">=</span>s3://example-audit/gateway/day<span class="token operator">=</span><span class="token number">2026</span>-12-21/
+<span class="token assign-left variable">idx</span><span class="token operator">=</span>s3://example-index/gateway/day<span class="token operator">=</span><span class="token number">2026</span>-12-21/
+aws s3 <span class="token function">ls</span> <span class="token string">"<span class="token variable">$lake</span>"</span> <span class="token parameter variable">--recursive</span> <span class="token parameter variable">--summarize</span>
+lynxdb index-lake <span class="token string">"<span class="token variable">$lake</span>"</span> <span class="token parameter variable">--region</span> <span class="token string">"<span class="token variable">$AWS_REGION</span>"</span> --index-prefix <span class="token string">"<span class="token variable">$idx</span>"</span> <span class="token punctuation">\</span>
+  <span class="token parameter variable">--workers</span> <span class="token number">8</span> --max-memory 2gb</code></pre></figure>
+<p>The one-shot indexer reads the Parquet objects. It writes search structures alongside a manifest under <code class="nowrap">$idx</code>. The 2 GiB budget applies across indexing workers. It does not cap total process RSS. If the archive already has a shared index, skip the build and use its prefix.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell">lynxdb query <span class="token parameter variable">--lake</span> <span class="token string">"<span class="token variable">$lake</span>"</span> <span class="token parameter variable">--region</span> <span class="token string">"<span class="token variable">$AWS_REGION</span>"</span> --index-prefix <span class="token string">"<span class="token variable">$idx</span>"</span> <span class="token punctuation">\</span>
+  <span class="token parameter variable">--analyze</span> <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> denied.ppl<span class="token variable">)</span></span>"</span>
+lynxdb sql <span class="token parameter variable">--lake</span> <span class="token string">"<span class="token variable">$lake</span>"</span> <span class="token parameter variable">--region</span> <span class="token string">"<span class="token variable">$AWS_REGION</span>"</span> --index-prefix <span class="token string">"<span class="token variable">$idx</span>"</span> <span class="token punctuation">\</span>
+  <span class="token parameter variable">--analyze</span> <span class="token string">"<span class="token variable"><span class="token variable">$(</span><span class="token function">cat</span> denied.sql<span class="token variable">)</span></span>"</span></code></pre></figure>
+<p>Repeat the selected command with <code class="nowrap">--no-sidecar</code> in place of <code class="nowrap">--index-prefix &quot;$idx&quot;</code>. Compare the result rows first, then compare <code class="nowrap">parquet_gets</code>, <code class="nowrap">parquet_bytes</code> and <code class="nowrap">sidecar_gets</code> on stderr. A sidecar can reduce bytes and add requests. A query that needs only the footer can finish faster without it.</p>
+<p>For an Iceberg table, pass the S3 table root to <code class="nowrap">--lake</code> and pin a retained snapshot with <code class="nowrap">--lake-snapshot</code> and its numeric ID. Record the ID with the result. Listing a table's data directory as ordinary Parquet can include files that compaction removed from the snapshot. A raw prefix has no such snapshot boundary. Use an immutable prefix or record object versions before claiming that two investigations covered identical input.</p>
+<h2 id="what-a-count-can-skip" tabindex="-1"><a class="heading-link" href="#what-a-count-can-skip">What a count can skip</a></h2>
+<p>Remove the grouping and the status condition to isolate the work of counting.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>main <span class="token pipe">|</span> <span class="token keyword">stats</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token keyword">as</span> events</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token operator">*</span><span class="token punctuation">)</span> <span class="token keyword">AS</span> events <span class="token keyword">FROM</span> main</code></pre></figure>
+<p>The executor checks each file against the shadow manifest using source URI, size and ETag. Its next step depends on what the sidecar can prove.</p>
+<ul>
+<li><strong>Tier 0.</strong> For a count the executor can sum exact virtual block counts from the sidecar's hot metadata. It builds a partial result for one file before adding it to the query total. A corrupt sidecar discovered halfway through cannot leave a partial count that a fallback would count again. Active Iceberg equality deletes disable this shortcut because the reader must inspect key columns.</li>
+<li><strong>Tier 1.</strong> A filter may leave candidate blocks. The page directory maps their row intervals to compressed Parquet ranges. The reader decodes predicate columns first, verifies matches and fetches projected values for surviving rows. A single surviving block can still touch several pages across multiple columns.</li>
+<li><strong>Tier 2.</strong> A missing or stale index sends that file through the raw reader. Partition pruning and projection still apply. If the indexed path encounters corruption after emitting rows, the raw reader can resume from a file row offset.</li>
+</ul>
+<p>During an upload test, eight files were visible when just six had indexes. The count returned 400,000 events. The profile reported 24 Tier 0 blocks and eight Tier 2 blocks, with two Parquet GETs. After all 20 files had landed and the indexer caught up, the count returned one million. The 80 Tier 0 blocks required 20 sidecar GETs and zero Parquet GETs. A dashboard watching only Parquet reads would report zero while S3 was still serving every file's index.</p>
+<h2 id="measure-the-lifetime-of-the-cache" tabindex="-1"><a class="heading-link" href="#measure-the-lifetime-of-the-cache">Measure the lifetime of the cache</a></h2>
+<p>The December 25 AWS run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 vCPUs, 32 GiB RAM, XFS instance-store NVMe and an S3 gateway endpoint. The 20 OpenTelemetry files contained one million rows in 80 row groups, 56.21 MB compressed, half the files Zstd and half Snappy. The table shows CLI latency in milliseconds over seven iterations per condition. The warm runs enabled <code class="nowrap">--cache-dir</code>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Query and sidecar location</th>
+<th style="text-align:right">Cold p50 / p95</th>
+<th style="text-align:right">Warm p50 / p95</th>
+<th style="text-align:right">Cold Parquet GETs</th>
+<th style="text-align:right">Cold sidecar GETs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Count, raw</td>
+<td style="text-align:right">164.58 / 179.12</td>
+<td style="text-align:right">230.68 / 240.57</td>
+<td style="text-align:right">20</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Count, S3</td>
+<td style="text-align:right">243.54 / 284.96</td>
+<td style="text-align:right">307.63 / 336.32</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">20</td>
+</tr>
+<tr>
+<td>Count, NVMe</td>
+<td style="text-align:right">92.73 / 106.14</td>
+<td style="text-align:right">167.67 / 177.78</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Trace lookup, raw</td>
+<td style="text-align:right">515.59 / 532.32</td>
+<td style="text-align:right">335.12 / 398.61</td>
+<td style="text-align:right">80</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Trace lookup, S3</td>
+<td style="text-align:right">713.52 / 728.98</td>
+<td style="text-align:right">265.40 / 280.67</td>
+<td style="text-align:right">81</td>
+<td style="text-align:right">40</td>
+</tr>
+<tr>
+<td>Trace lookup, NVMe</td>
+<td style="text-align:right">448.51 / 477.66</td>
+<td style="text-align:right">199.04 / 216.63</td>
+<td style="text-align:right">81</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Count all rows</b><span>cold, milliseconds</span></div>
+<ol class="fig-bars has-notes">
+<li class="fig-bar"><span>Raw</span><span class="fig-track"><i style="--w: 20.57%"></i></span><b>164.58 ms</b><small>20 Parquet GETs</small></li>
+<li class="fig-bar"><span>S3 index</span><span class="fig-track"><i style="--w: 30.44%"></i></span><b>243.54 ms</b><small>0 Parquet GETs</small></li>
+<li class="fig-bar is-lx"><span>Local index</span><span class="fig-track"><i style="--w: 11.59%"></i></span><b>92.73 ms</b><small>0 Parquet GETs</small></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">200</i><i style="--x: 50%">400</i><i style="--x: 75%">600</i><i style="--x: 100%">800</i></span></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Find a trace ID</b><span>cold, milliseconds</span></div>
+<ol class="fig-bars has-notes">
+<li class="fig-bar"><span>Raw</span><span class="fig-track"><i style="--w: 64.45%"></i></span><b>515.59 ms</b><small>80 Parquet GETs</small></li>
+<li class="fig-bar"><span>S3 index</span><span class="fig-track"><i style="--w: 89.19%"></i></span><b>713.52 ms</b><small>81 Parquet GETs</small></li>
+<li class="fig-bar is-lx"><span>Local index</span><span class="fig-track"><i style="--w: 56.06%"></i></span><b>448.51 ms</b><small>81 Parquet GETs</small></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">200</i><i style="--x: 50%">400</i><i style="--x: 75%">600</i><i style="--x: 100%">800</i></span></div>
+</div>
+</div>
+<figcaption>Median CLI time over seven runs on an m7gd.2xlarge, one million OTel rows in 20 files. The count used only metadata with an index. The trace search still needed Parquet pages.</figcaption>
+</figure>
+<p>For the trace lookup the remote index cut Parquet traffic from 59.34 MB to 43.11 MB. It added 40 cold sidecar GETs. Those fell to zero on the warm run. The indexed lookup went from losing by 198 ms cold to winning by 70 ms warm. Even the raw query improved with the disk cache. None of the count variants improved.</p>
+<p>The two local directories serve different purposes. Use <code>--index-dir /nvme/auth-index</code> instead of <code class="nowrap">--index-prefix</code> on both build and query commands to own a local index. Use <code>--cache-dir /nvme/auth-cache</code> on repeated queries to retain fetched ranges across processes. A job that discards its volume after every invocation should budget for the cold column.</p>
+<h2 id="when-a-process-should-stay-up" tabindex="-1"><a class="heading-link" href="#when-a-process-should-stay-up">When a process should stay up</a></h2>
+<p>At one decimal petabyte, 100 MB files imply ten million objects. A layout of 1 MB files implies one billion. Even a hypothetical single GET per file at the run's $0.0004 per thousand would cost $4 versus $400 per pass, before listing, computation or extra reads. These are arithmetic examples. The largest count above covered 20 files. Restrict the input by date, tenant or Iceberg partition before projecting a latency from a small sample.</p>
+<p>For a continuously growing archive, <a href="/blog/lake-indexing/#connect-s3-to-sqs">connect S3 to SQS</a> and let a server build shared sidecars as objects arrive. Query clients can still exit. On 2,000 small files the patched 32-worker consumer drained 362.62 files/s, but the last manifest publication took the total to 10.263 seconds. At the measured host rate of $0.4536/hour, leaving that host up for 24 hours costs $10.89 even if no events arrive.</p>
+<p>When several engineers and agents repeatedly inspect the same hot window, a server can also own the rows and keep RAM warm. Save this local test configuration as <code class="nowrap">lynxdb.yaml</code>.</p>
+<figure class="code" data-lang="yaml"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-yaml"><span class="token key atrule">listen</span><span class="token punctuation">:</span> 127.0.0.1<span class="token punctuation">:</span><span class="token number">3100</span>
+<span class="token key atrule">data_dir</span><span class="token punctuation">:</span> ./audit<span class="token punctuation">-</span>demo
+<span class="token key atrule">storage</span><span class="token punctuation">:</span>
+  <span class="token key atrule">mode</span><span class="token punctuation">:</span> local
+<span class="token key atrule">ingest</span><span class="token punctuation">:</span>
+  <span class="token key atrule">durability</span><span class="token punctuation">:</span> local_wal
+<span class="token key atrule">query</span><span class="token punctuation">:</span>
+  <span class="token key atrule">max_concurrent</span><span class="token punctuation">:</span> <span class="token number">4</span>
+  <span class="token key atrule">max_memory</span><span class="token punctuation">:</span> 512mb
+  <span class="token key atrule">max_total_memory</span><span class="token punctuation">:</span> 2gb
+  <span class="token key atrule">timeout</span><span class="token punctuation">:</span> 30s</code></pre></figure>
+<p>Start <code>lynxdb server --config lynxdb.yaml</code>. In another shell run <code>lynxdb ingest auth.ndjson --index main</code> once. The original query now runs without <code class="nowrap">--file</code> or <code class="nowrap">--lake</code>. Before repeating it, an agent can discover which table it is about to query.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.tables
+<span class="token pipe">|</span> <span class="token keyword">where</span> name <span class="token operator">=</span> <span class="token string">"main"</span>
+<span class="token pipe">|</span> <span class="token keyword">fields</span> name<span class="token punctuation">,</span> total_rows<span class="token punctuation">,</span> storage_mode</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> name<span class="token punctuation">,</span> total_rows<span class="token punctuation">,</span> storage_mode
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span><span class="token keyword">tables</span>
+<span class="token keyword">WHERE</span> name <span class="token operator">=</span> <span class="token string">'main'</span></code></pre></figure>
+<p>On a fresh demo, expect four rows in the local table. A different count warrants checking the input before comparing results.</p>
+<h2 id="give-an-agent-a-schema-check" tabindex="-1"><a class="heading-link" href="#give-an-agent-a-schema-check">Give an agent a schema check</a></h2>
+<p>An agent that infers types from a few messages may quote a numeric HTTP status or group by a field the shipper never sent. Ask the server for the stored types before constructing a predicate. Run this after the first part has flushed.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.columns
+<span class="token pipe">|</span> <span class="token keyword">where</span> <span class="token keyword">table</span> <span class="token operator">=</span> <span class="token string">"main"</span>
+<span class="token pipe">|</span> <span class="token keyword">fields</span> name<span class="token punctuation">,</span> type<span class="token punctuation">,</span> in_sort_key
+<span class="token pipe">|</span> <span class="token keyword">sort</span> name</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> name<span class="token punctuation">,</span> <span class="token keyword">type</span><span class="token punctuation">,</span> in_sort_key
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span><span class="token keyword">columns</span> <span class="token keyword">WHERE</span> <span class="token keyword">table</span> <span class="token operator">=</span> <span class="token string">'main'</span>
+<span class="token keyword">ORDER</span> <span class="token keyword">BY</span> name</code></pre></figure>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-table"><span class="t-d">┌─────────────┬──────────┬───────────┐</span>
+<span class="t-d">│</span><b> in_sort_key </b><span class="t-d">│</span><b> name     </b><span class="t-d">│</span><b> type      </b><span class="t-d">│</span>
+<span class="t-d">├─────────────┼──────────┼───────────┤</span>
+<span class="t-d">│</span> true        <span class="t-d">│</span> _time    <span class="t-d">│</span> timestamp <span class="t-d">│</span>
+<span class="t-d">│</span> false       <span class="t-d">│</span> message  <span class="t-d">│</span> string    <span class="t-d">│</span>
+<span class="t-d">│</span> false       <span class="t-d">│</span> service  <span class="t-d">│</span> string    <span class="t-d">│</span>
+<span class="t-d">│</span> false       <span class="t-d">│</span> status   <span class="t-d">│</span> int       <span class="t-d">│</span>
+<span class="t-d">│</span> false       <span class="t-d">│</span> trace_id <span class="t-d">│</span> string    <span class="t-d">│</span>
+<span class="t-d">└─────────────┴──────────┴───────────┘</span></span>
+<span class="t-d">(5 rows)</span></code></pre></figure>
+<p>Both dialects printed that schema for the four local rows. The agent can now use a numeric comparison on <code class="nowrap">status</code> and bound the scan by <code class="nowrap">_time</code>, the leading key. There is a trap in the sample. We supplied no timestamps. The server assigned ingest times, so filtering for the date of the original incident would silently miss the replayed events. Preserve the event timestamp when importing an archive.</p>
+<p>The server limits above apply to admitted queries and retained job results. A memory-limit failure calls for a smaller window or fewer groups. An admission refusal calls for backing off. Retrying both immediately can turn a single agent's investigation into a queue of identical expensive requests.</p>
+<p>For a hot working set larger than local disk, <a href="/blog/s3-storage/">the storage modes</a> change which bytes have to survive on the host. For a query that remains expensive on a warm server, <a href="/blog/query-speed/">inspect the blocks it reads</a> before adding another machine.</p>
+
+  </article>
+  <p class="post__end"><a class="back-link" href="../"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M11 6H3M6.5 2.5 3 6l3.5 3.5"/></svg>All posts</a></p>
+</div>
+<aside class="more" aria-labelledby="more-h">
+  <div class="wrap">
+    <div class="more__head"><h2 id="more-h">More posts</h2><a class="link" href="../">All posts</a></div>
+    <div class="card-grid"><article class="card-post">
+  <div class="card-post__media"><img src="../s3-storage/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
+    <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../lake-indexing/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
+    <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../query-speed/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
+    <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+
+    </div>
+  </div>
+</aside>
+
+</main>
+
+<footer class="footer closing blog-close" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head">
+        <h2 id="close-h">Start with one log file</h2>
+        <p class="t-lead">Install the binary, then pipe a file into <code>lynxdb query</code>.</p>
+        <div class="close__row">
+          <div class="cmd close__cmd"><code>curl -fsSL https://lynxdb.org/install.sh | sh</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the install command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+          <a class="btn btn--primary" href="../../#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
+        </div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../../#server">Server</a></li><li><a href="../../#engine">Engine</a></li><li><a href="../../#benchmark">Benchmark</a></li><li><a href="../../#ingest">Ingest</a></li><li><a href="../">Blog</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
+        <div class="span-2 footer__col">
+          <h3>LynxDB on S3</h3>
+          <ul>
+            <li><a href="../s3-storage/">Storage</a></li>
+            <li><a href="../lake-indexing/">Indexing</a></li>
+            <li><a href="../serverless-logs/">Serverless</a></li>
+            <li><a href="../query-speed/">Query speed</a></li></ul>
+        </div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 LynxDB &nbsp; Apache 2.0 &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.bsky.social">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
+        <a class="feed-link" href="../feed.xml">Blog feed</a>
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" role="status" data-copy-status></span>
+</footer>
+
+
+<script type="module" src="../../theme.js"></script>
+<script type="module" src="../blog.js"></script>
+</body>
+</html>

@@ -14,7 +14,7 @@ export default function (config) {
   config.addWatchTarget('index.html');
   config.on('eleventy.after', writeDiscovery);
 
-  config.addCollection('posts', api => api.getFilteredByGlob('blog-src/_posts/*.md').sort((a, b) => b.date - a.date));
+  config.addCollection('posts', api => api.getFilteredByGlob('blog-src/_posts/*.md').sort((a, b) => b.date - a.date || (a.data.seriesPart || 0) - (b.data.seriesPart || 0)));
 
   config.addPassthroughCopy({ 'blog-src/blog.css': 'blog.css', 'blog-src/blog.js': 'blog.js' });
   // a post's images sit next to it in blog-src/_posts/<slug>/ and land next to its page, in blog/<slug>/

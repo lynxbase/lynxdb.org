@@ -17,7 +17,8 @@ const SITE = 'https://lynxdb.org';
 export function pageOf(pathname) {
   if (pathname === '/') return { page: '/', markdown: '/index.md' };
   if (pathname === '/blog' || pathname === '/blog/') return { page: '/blog/', markdown: '/blog.md' };
-  const post = pathname.match(/^\/blog\/([a-z0-9-]+)\/?$/);
+  if (pathname.endsWith('.md')) return null;
+  const post = pathname.match(/^\/blog\/([a-z0-9-]+|@[a-z0-9-]+(?:\.[a-z0-9-]+)*)\/?$/);
   return post ? { page: `/blog/${post[1]}/`, markdown: `/blog/${post[1]}.md` } : null;
 }
 

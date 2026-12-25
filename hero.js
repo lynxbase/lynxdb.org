@@ -1,12 +1,13 @@
 /*
-  The hero's console: a loop of four scenes on the JSONBench machine (hero-screens.js holds what it
+  The hero's console: four lake chapters, then four scenes on the JSONBench machine (hero-screens.js holds what it
   prints and where every number comes from). The load of 1,000 files fills the index squares 16 at a
   time; then the shell runs three of the benchmark's queries, and each lights the squares it reads,
   the ones it answers from the index and the ones it skips, and its time in the panel. loop.js plays
-  it while a third of it is on screen; phones and reduced motion keep the still in index.html.
+  it while a third of it is on screen. Phones and reduced motion get a still per chapter.
 */
 import { figureLoop } from './loop.js';
 import * as H from './hero-screens.js';
+import { chapters, lakeScene } from './hero-lake.js';
 
 const win = document.querySelector('.hero__window[data-ui-pause-host]');
 const bx = win && win.querySelector('.bx');
@@ -168,10 +169,44 @@ function init() {
       },
     },
   ];
-  // the still is the shell on Q1; the loop starts from it with the load
-  const first = () => SCENES[1].end();
+  // Keep the original JSONBench still for visitors without JavaScript.
+  const body = $('.bx__body'), facts = $('.bx__facts'), label = $('.bx__dots + span');
+  const benchmarkFacts = facts.textContent;
+  const lake = document.createElement('div');
+  lake.className = 'lake-demo';
+  body.setAttribute('role', 'img');
+  body.setAttribute('aria-label', bx.getAttribute('aria-label'));
+  bx.setAttribute('role', 'group');
+  bx.setAttribute('aria-label', 'LynxDB query and storage demos');
+  bx.append(lake);
+
+  const controls = document.createElement('div');
+  controls.className = 'bx__chapters';
+  label.before(controls);
+  const buttons = [...chapters.map(c => c.label), 'JSONBench'].map((name, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.addEventListener('click', () => loop.seek(i));
+    controls.append(button);
+    return button;
+  });
+  function select(index) {
+    const chapter = chapters[index];
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    body.hidden = label.hidden = !!chapter;
+    lake.hidden = !chapter;
+    facts.textContent = chapter ? chapter.context : benchmarkFacts;
+  }
+  const scenes = [
+    ...chapters.map((data, i) => lakeScene(lake, data, () => select(i))),
+    ...SCENES.map(scene => ({
+      run(wait) { select(chapters.length); return scene.run(wait); },
+      end() { select(chapters.length); scene.end(); },
+    })),
+  ];
 
   size();
   addEventListener('resize', () => { size(); draw(); });
-  figureLoop({ root: win, box: win, scenes: SCENES, first, rest: 1800 });
+  const loop = figureLoop({ root: win, box: win, scenes, first: scenes[0].end, rest: 1000 });
 }

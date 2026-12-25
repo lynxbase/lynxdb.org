@@ -1,0 +1,24 @@
+{%- set toSite = page.url | toSite -%}
+{%- set toBlog = page.url | toBlog -%}
+{%- set author = site.authors[profile] -%}
+{%- set articles = collections.posts | postsBy(profile) -%}
+<div class="wrap author-archive">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ toBlog }}">Blog</a><span aria-hidden="true">/</span>Author</nav>
+  <header class="author-heading">
+    <img src="{{ toSite }}{{ author.picture }}" width="96" height="96" alt="">
+    <div>
+      <h1>{{ profile }}</h1>
+      <p>@{{ author.handle }} · {{ articles.length }} {{ 'article' if articles.length == 1 else 'articles' }}</p>
+    </div>
+  </header>
+  {%- for post in articles %}
+  <article class="author-article">
+    <div>
+      <p class="post-meta"><time datetime="{{ post.date | isoDate }}">{{ post.date | readableDate }}</time><span class="post-meta__sep" aria-hidden="true"></span>{{ post.data.readingTime }}</p>
+      <h2><a href="{{ toBlog }}{{ post.page.fileSlug }}/">{{ post.data.title }}</a></h2>
+      <p>{{ post.data.excerpt }}</p>
+    </div>
+    {% if post.data.thumb %}<img src="{{ toBlog }}{{ post.page.fileSlug }}/{{ post.data.thumb }}" loading="lazy" width="1200" height="630" alt="">{% endif %}
+  </article>
+  {%- endfor %}
+</div>

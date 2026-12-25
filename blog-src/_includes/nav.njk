@@ -30,7 +30,7 @@
       <div class="nav__item"><a class="nav__link" href="{{ toBlog }}" aria-current="{{ 'page' if page.url == '/' else 'true' }}">Blog</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="nav__link" href="https://github.com/lynxbase/lynxdb">GitHub</a>
+      {% if seriesPart or profile %}<a class="nav__link" href="https://benchmark.lynxdb.org/">Benchmarks</a>{% else %}<a class="nav__link" href="https://github.com/lynxbase/lynxdb">GitHub</a>{% endif %}
       <a class="btn btn--primary" href="{{ toSite }}#install">Install LynxDB</a>
       <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
     </div>

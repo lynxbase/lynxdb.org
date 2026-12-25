@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What lets a trace lookup skip 64 of 65 blocks? · LynxDB blog</title>
+<meta name="description" content="One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://lynxdb.org/blog/query-speed/">
+<link rel="alternate" type="text/markdown" href="https://lynxdb.org/blog/query-speed.md">
+<link rel="describedby" href="/llms.txt">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="LynxDB">
+<meta property="og:title" content="What lets a trace lookup skip 64 of 65 blocks?">
+<meta property="og:description" content="One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.">
+<meta property="og:url" content="https://lynxdb.org/blog/query-speed/">
+<meta property="og:image" content="https://lynxdb.org/blog/query-speed/thumb.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:tag" content="Engine">
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/query-speed/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/query-speed/#article","mainEntityOfPage":"https://lynxdb.org/blog/query-speed/","headline":"What lets a trace lookup skip 64 of 65 blocks?","description":"One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/query-speed/thumb.png"}</script>
+<link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f1f3ef">
+<link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
+<link rel="preload" href="../../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/system.css">
+<link rel="stylesheet" href="../../assets/motion/motion.css">
+<script>(() => { let t = null; try { t = localStorage.getItem('lynxdb-theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })()</script>
+<style>
+:root {
+  --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
+  --p-accent: #227847; --p-accent-ink: #f1f3ef; --p-action: #227847; --p-action-ink: #f1f3ef;
+  --p-inv-bg: #171b17; --p-inv-surface: #232723; --p-inv-ink: #f1f3ef; --p-inv-muted: #969994;
+  --p-inv-accent: #227847; --p-inv-accent-ink: #f1f3ef; --p-inv-action: #227847; --p-inv-action-ink: #f1f3ef;
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+</style>
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../blog.css">
+</head>
+<body class="blog-page">
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30">LynxDB</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="../../#server">Server</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#engine">Engine</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#benchmark">Benchmark</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#ingest">Ingest</a></div>
+      <div class="nav__item">
+        <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Start</p>
+              <a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start<span>Run a first query</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">Pipe mode<span>Query files without a server</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/server-mode">Server mode<span>Keep logs on disk</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Reference</p>
+              <a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide<span>Commands and functions</span></a>
+              <a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data<span>Shippers, API and syslog</span></a>
+              <a href="https://docs.lynxdb.org/docs/api/overview">REST API<span>Query and ingest over HTTP</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="../" aria-current="true">Blog</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="https://benchmark.lynxdb.org/">Benchmarks</a>
+      <a class="btn btn--primary" href="../../#install">Install LynxDB</a>
+      <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main id="content" class="blog-main">
+<div class="wrap post">
+  <header class="post__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Engine</span></nav>
+    <h1 class="post__title">What lets a trace lookup skip 64 of 65 blocks?</h1>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </header>
+  <p class="post__lead">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
+  <nav class="series" aria-label="LynxDB on S3">
+    <strong>LynxDB on S3</strong>
+    <a href="../s3-storage/">1. Storage</a>
+    <a href="../lake-indexing/">2. Indexing</a>
+    <a href="../serverless-logs/">3. Serverless</a>
+    <a href="../query-speed/" aria-current="page">4. Query speed</a>
+  </nav>
+  <details class="toc toc--inline">
+    <summary>On this page</summary>
+    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#what-a-negative-probe-proves">What a negative probe proves</a></li><li><a href="#why-a-substring-can-pass-the-filter-and-fail-the-match">Why a substring can pass the filter and fail the match</a></li><li><a href="#from-a-word-to-a-page">From a word to a page</a></li><li><a href="#measure-bytes-and-requests-separately">Measure bytes and requests separately</a></li><li><a href="#saving-bytes-without-saving-requests">Saving bytes without saving requests</a></li><li><a href="#when-the-footer-answers-an-aggregate">When the footer answers an aggregate</a></li></ol></nav>
+  </details>
+  <aside class="post__rail">
+    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#what-a-negative-probe-proves">What a negative probe proves</a></li><li><a href="#why-a-substring-can-pass-the-filter-and-fail-the-match">Why a substring can pass the filter and fail the match</a></li><li><a href="#from-a-word-to-a-page">From a word to a page</a></li><li><a href="#measure-bytes-and-requests-separately">Measure bytes and requests separately</a></li><li><a href="#saving-bytes-without-saving-requests">Saving bytes without saving requests</a></li><li><a href="#when-the-footer-answers-an-aggregate">When the footer answers an aggregate</a></li></ol></nav>
+  </aside>
+  <article class="prose">
+<p>A fraud investigator has a trace ID from a payment dispute. Last month's application logs contain the same ID in a structured field, but an older gateway wrote it somewhere in a message. The two searches may find the same request. The reader has much stronger evidence for ruling out rows in the first case.</p>
+<p>On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.</p>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Exact trace ID</b><span>64 pruned, 1 scanned</span></div>
+<div class="fig-strip is-dense" aria-hidden="true" style="--cols:65"><div class="fig-blocks"><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Two substring patterns</b><span>63 pruned, 2 scanned</span></div>
+<div class="fig-strip is-dense" aria-hidden="true" style="--cols:65"><div class="fig-blocks"><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+</div>
+<ul class="fig-legend is-row"><li><i class="is-skip"></i>Block pruned</li><li><i class="is-read"></i>Rows checked</li></ul>
+<div class="fig-group">
+<div class="fig-head"><b>S3 range requests</b><span>cold cache</span></div>
+<ol class="fig-bars has-notes">
+<li class="fig-bar is-lx"><span>Trace ID</span><span class="fig-track"><i style="--w: 6.25%"></i></span><b>5 GETs</b><small>367.8 KB</small></li>
+<li class="fig-bar"><span>Substrings</span><span class="fig-track"><i style="--w: 43.75%"></i></span><b>35 GETs</b><small>2.29 MB</small></li>
+<li class="fig-bar"><span>Group by</span><span class="fig-track"><i style="--w: 93.75%"></i></span><b>75 GETs</b><small>20.55 MB</small></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">20</i><i style="--x: 50%">40</i><i style="--x: 75%">60</i><i style="--x: 100%">80</i></span></div>
+</div>
+</div>
+<figcaption>One square per block, shown in schematic order. The three queries ran cold over the same 1,002,000 events on an m7gd.2xlarge. One extra block in the substring search coincided with 30 extra requests.</figcaption>
+</figure>
+<h2 id="what-a-negative-probe-proves" tabindex="-1"><a class="heading-link" href="#what-a-negative-probe-proves">What a negative probe proves</a></h2>
+<p>An immutable part carries the time interval of each block. A query confined to ten minutes can discard any disjoint interval. A sort key beginning with service can then exclude entire ranges of services by binary search over the first key of each block. The preceding block can still end in the requested service, so the reader keeps it at the boundary.</p>
+<p>Suppose the remaining blocks contain a week of the same service. A long hexadecimal trace ID is one token. A block containing that exact ID must contain its folded token. The writer has already extracted runs of letters and digits, folded them and hashed them. The reader can probe for the one hash before it reads the strings.</p>
+<p>The high bits of the hash select a cell in a filter. Inside the cell an Elias-Fano encoding stores sorted fingerprints. It packs the low bits at a fixed width and represents the ordered high bits by positions of set bits. A negative probe rules out that token. A positive probe can mean two hashes reduced to the same fingerprint. An overfull cell conservatively admits every probe.</p>
+<p>Large text columns can have dedicated filters. Smaller columns can share one. A positive in the shared filter might be a hit in an unrelated field. Even a dedicated filter gives no row number. Consecutive blocks put corresponding filter data in stripes so the reader can test a word across blocks with nearby reads.</p>
+<p>The executor must also respect the Boolean expression. If a query requires both a trace ID and an error, proving the ID absent suffices. If it accepts either one, that same negative probe leaves every error in contention.</p>
+<h2 id="why-a-substring-can-pass-the-filter-and-fail-the-match" tabindex="-1"><a class="heading-link" href="#why-a-substring-can-pass-the-filter-and-fail-the-match">Why a substring can pass the filter and fail the match</a></h2>
+<p>Create a five-row audit file. One row is a deliberate near miss.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token function">cat</span> <span class="token operator">></span> audit.ndjson <span class="token operator">&lt;&lt;</span><span class="token string">'END'
+{"service":"vault","message":"token denied for key 413"}
+{"service":"iam","message":"denied: root login"}
+{"service":"vault","message":"deni nied"}
+{"service":"vault","message":"token denied for key 482"}
+{"service":"iam","message":"permission granted"}
+END</span></code></pre></figure>
+<p>Pass the selected query as one argument to <code>lynxdb query --file audit.ndjson -F table</code> or <code>lynxdb sql --file audit.ndjson -F table</code>. Use a quoted here-document or a file to keep shell quoting out of the expression.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>main
+<span class="token pipe">|</span> <span class="token keyword">where</span> message <span class="token keyword">like</span> <span class="token string">"%denied%"</span>
+<span class="token pipe">|</span> <span class="token keyword">stats</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token keyword">as</span> attempts <span class="token keyword">by</span> service
+<span class="token pipe">|</span> <span class="token keyword">sort</span> <span class="token operator">-</span>attempts</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> service<span class="token punctuation">,</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token operator">*</span><span class="token punctuation">)</span> <span class="token keyword">AS</span> attempts
+<span class="token keyword">FROM</span> main
+<span class="token keyword">WHERE</span> message <span class="token operator">LIKE</span> <span class="token string">'%denied%'</span>
+<span class="token keyword">GROUP</span> <span class="token keyword">BY</span> service
+<span class="token keyword">ORDER</span> <span class="token keyword">BY</span> attempts <span class="token keyword">DESC</span></code></pre></figure>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-table"><span class="t-d">┌──────────┬─────────┐</span>
+<span class="t-d">│</span><b> attempts </b><span class="t-d">│</span><b> service </b><span class="t-d">│</span>
+<span class="t-d">├──────────┼─────────┤</span>
+<span class="t-d">│</span><span class="t-n">        2 </span><span class="t-d">│</span> vault   <span class="t-d">│</span>
+<span class="t-d">│</span><span class="t-n">        1 </span><span class="t-d">│</span> iam     <span class="t-d">│</span>
+<span class="t-d">└──────────┴─────────┘</span></span>
+<span class="t-d">(2 rows)</span></code></pre></figure>
+<p>Both dialects returned these two rows on development build <code class="nowrap">0d26260e</code> with the fixture supplied on standard input. This checks the predicate. To examine stored block behavior, use the server below with a larger input.</p>
+<p>A match can sit inside a longer token, so checking the whole word would be unsafe. For the six ASCII bytes of <code class="nowrap">denied</code> the sliding windows of four folded bytes are <code class="nowrap">deni</code>, <code class="nowrap">enie</code> and <code class="nowrap">nied</code>. The words <code class="nowrap">deni nied</code> supply only the first and last. Even if another row supplies <code class="nowrap">enie</code>, the block still needs an exact test. Try replacing that message with <code class="nowrap">deni enie nied</code>. Every window is present in the same row and the answer stays at two vault attempts.</p>
+<p>The 4-gram filter targets a false positive rate of 1 in 128 per fingerprint probe. Multiplying three independent probabilities would badly misprice this search. The windows overlap and real logs repeat common fragments. A mandatory literal under four folded bytes supplies no full window. At the other extreme a column of random identifiers can exceed 32,768 distinct 4-grams per block. The writer then falls back to a 256-bit character mask. A mask containing the entire hexadecimal alphabet has little power to reject a random hexadecimal fragment.</p>
+<h2 id="from-a-word-to-a-page" tabindex="-1"><a class="heading-link" href="#from-a-word-to-a-page">From a word to a page</a></h2>
+<p>A block can also store exact inverted lists for selected words. In a flat text column the list identifies rows. In a dictionary column it identifies entries. If 12,000 rows repeat eight strings, testing those eight strings once and matching their integer codes can replace thousands of repeated string comparisons.</p>
+<p>A singleton ID fits in the directory. For longer lists the writer compares a bitmap, runs of consecutive IDs and an Elias-Fano list. Larger indexes split postings into independently compressed sections ordered by frequency. A lookup can read the word directory and only the section it needs. An unlisted word can still occur below the inclusion threshold.</p>
+<p>An exact word list can settle a whole-word predicate. A phrase requires order and adjacency, so intersecting two lists usually gives candidates. The reader locates the text pages for those candidates and verifies the remaining condition against their values. For dictionary pages it can map matching entries to a row mask with SIMD operations on codes, then intersect that mask with the presence bitmap. The final projection needs values only for surviving rows. A faster SIMD kernel helps inside an opened block. It cannot remove a round trip for a page the reader decides to fetch.</p>
+<h2 id="measure-bytes-and-requests-separately" tabindex="-1"><a class="heading-link" href="#measure-bytes-and-requests-separately">Measure bytes and requests separately</a></h2>
+<p>Save this as <code class="nowrap">lynxdb.yaml</code> for a local experiment. The sort key applies to newly created indexes. The memory limits below bound one query and all running queries respectively.</p>
+<figure class="code" data-lang="yaml"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-yaml"><span class="token key atrule">listen</span><span class="token punctuation">:</span> 127.0.0.1<span class="token punctuation">:</span><span class="token number">3100</span>
+<span class="token key atrule">data_dir</span><span class="token punctuation">:</span> ./audit<span class="token punctuation">-</span>store
+<span class="token key atrule">storage</span><span class="token punctuation">:</span>
+  <span class="token key atrule">mode</span><span class="token punctuation">:</span> local
+  <span class="token key atrule">sort_key</span><span class="token punctuation">:</span> <span class="token punctuation">[</span>service<span class="token punctuation">]</span>
+<span class="token key atrule">query</span><span class="token punctuation">:</span>
+  <span class="token key atrule">result_cache_bytes</span><span class="token punctuation">:</span> <span class="token number">0</span>
+  <span class="token key atrule">max_memory</span><span class="token punctuation">:</span> 512mb
+  <span class="token key atrule">max_total_memory</span><span class="token punctuation">:</span> 2gb</code></pre></figure>
+<p>Start <code>lynxdb server --config lynxdb.yaml</code> and run <code>lynxdb ingest audit.ndjson --index main</code> from another terminal. Repeat the query without <code class="nowrap">--file</code>. Check the query log after it flushes. Five rows fit in one block. For a useful comparison ingest a day of real logs, wait for the parts to merge and compare a rare ID, a common substring and a group by service.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.query_log
+<span class="token pipe">|</span> <span class="token keyword">where</span> event_type <span class="token operator">=</span> <span class="token string">"finish"</span>
+<span class="token pipe">|</span> <span class="token keyword">sort</span> <span class="token operator">-</span>_time
+<span class="token pipe">|</span> <span class="token keyword">head</span> <span class="token number">8</span>
+<span class="token pipe">|</span> <span class="token keyword">fields</span> query_id<span class="token punctuation">,</span> blocks_pruned<span class="token punctuation">,</span> blocks_scanned<span class="token punctuation">,</span> rows_read<span class="token punctuation">,</span> s3_gets<span class="token punctuation">,</span> s3_bytes</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> query_id<span class="token punctuation">,</span> blocks_pruned<span class="token punctuation">,</span> blocks_scanned<span class="token punctuation">,</span> rows_read<span class="token punctuation">,</span> s3_gets<span class="token punctuation">,</span> s3_bytes
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span>query_log
+<span class="token keyword">WHERE</span> event_type <span class="token operator">=</span> <span class="token string">'finish'</span>
+<span class="token keyword">ORDER</span> <span class="token keyword">BY</span> _time <span class="token keyword">DESC</span> <span class="token keyword">LIMIT</span> <span class="token number">8</span></code></pre></figure>
+<p>Local parts need no S3 calls. For remote parts use the <a href="/blog/s3-storage/">S3 primary configuration</a>. For existing Parquet, <a href="/blog/lake-indexing/#connect-s3-to-sqs">connect S3 to SQS</a> and compare the same expression with and without the sidecars. Set <code class="nowrap">LAKE</code>, <code class="nowrap">INDEX</code> and <code class="nowrap">PPL</code> to the source prefix, index prefix and the first PPL expression, which counts denied attempts. For SQL, replace <code class="nowrap">lynxdb query</code> with <code class="nowrap">lynxdb sql</code> and pass the SQL expression in <code class="nowrap">&quot;$SQL&quot;</code>. The source must have the same columns.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell">lynxdb query <span class="token parameter variable">--lake</span> <span class="token string">"<span class="token variable">$LAKE</span>"</span> <span class="token parameter variable">--region</span> eu-north-1 <span class="token parameter variable">--analyze</span> <span class="token punctuation">\</span>
+  --index-prefix <span class="token string">"<span class="token variable">$INDEX</span>"</span> <span class="token string">"<span class="token variable">$PPL</span>"</span>
+lynxdb query <span class="token parameter variable">--lake</span> <span class="token string">"<span class="token variable">$LAKE</span>"</span> <span class="token parameter variable">--region</span> eu-north-1 <span class="token parameter variable">--analyze</span> <span class="token punctuation">\</span>
+  --no-sidecar <span class="token string">"<span class="token variable">$PPL</span>"</span></code></pre></figure>
+<p>The following measurements are for managed S3 parts. The December run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 vCPUs, NEON, 32 GiB RAM, 1 GiB L1, 8 GiB NVMe L2 and the query result cache off. The baseline was <code class="nowrap">0d26260e</code>, Go 1.27.5. Each cold result is one observation after clearing caches. The warm percentiles are from 15 repetitions after refilling them.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Predicate</th>
+<th style="text-align:right">Blocks scanned</th>
+<th style="text-align:right">Cold GETs</th>
+<th style="text-align:right">Cold bytes</th>
+<th style="text-align:right">Cold ms</th>
+<th style="text-align:right">Warm p50 / p95 / p99 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trace equality</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">367.8 KB</td>
+<td style="text-align:right">123.85</td>
+<td style="text-align:right">0.84 / 1.00 / 1.01</td>
+</tr>
+<tr>
+<td>Two substring needles</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">35</td>
+<td style="text-align:right">2.29 MB</td>
+<td style="text-align:right">398.85</td>
+<td style="text-align:right">1.50 / 1.59 / 1.61</td>
+</tr>
+<tr>
+<td>Group by</td>
+<td style="text-align:right">65</td>
+<td style="text-align:right">75</td>
+<td style="text-align:right">20.55 MB</td>
+<td style="text-align:right">289.22</td>
+<td style="text-align:right">1.99 / 3.02 / 4.77</td>
+</tr>
+</tbody>
+</table></div>
+<p>All three warm runs used zero GETs. The cold group by moved nine times as many bytes as the substring search and finished sooner. Independent reads can overlap. A reader that needs a directory before it knows which postings to fetch can spend two network round trips on very few bytes. The counters alone cannot tell us which dependency determined this particular cold time.</p>
+<h2 id="saving-bytes-without-saving-requests" tabindex="-1"><a class="heading-link" href="#saving-bytes-without-saving-requests">Saving bytes without saving requests</a></h2>
+<p>On two ClickBench files (two million rows, 105 columns, 297.41 MB of Snappy Parquet), we filtered <code class="nowrap">SearchPhrase</code> and grouped by region. To repeat the test, use this expression with the lake commands above and a prefix containing <code class="nowrap">hits_0</code> and <code class="nowrap">hits_1</code>. If your exporter wrote unannotated binary fields, use <code class="nowrap">--binary-as-string</code> consistently for indexing and querying.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>main
+<span class="token pipe">|</span> <span class="token keyword">where</span> <span class="token function">like</span><span class="token punctuation">(</span>SearchPhrase<span class="token punctuation">,</span> <span class="token string">"%cuda 7269%"</span><span class="token punctuation">)</span>
+<span class="token pipe">|</span> <span class="token keyword">stats</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token keyword">as</span> hits<span class="token punctuation">,</span> <span class="token function">avg</span><span class="token punctuation">(</span>ResolutionWidth<span class="token punctuation">)</span> <span class="token keyword">as</span> avg_w <span class="token keyword">by</span> RegionID
+<span class="token pipe">|</span> <span class="token keyword">sort</span> <span class="token operator">-</span>hits</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> RegionID<span class="token punctuation">,</span> <span class="token function">count</span><span class="token punctuation">(</span><span class="token operator">*</span><span class="token punctuation">)</span> <span class="token keyword">AS</span> hits<span class="token punctuation">,</span> <span class="token function">avg</span><span class="token punctuation">(</span>ResolutionWidth<span class="token punctuation">)</span> <span class="token keyword">AS</span> avg_w
+<span class="token keyword">FROM</span> main <span class="token keyword">WHERE</span> SearchPhrase <span class="token operator">LIKE</span> <span class="token string">'%cuda 7269%'</span>
+<span class="token keyword">GROUP</span> <span class="token keyword">BY</span> RegionID <span class="token keyword">ORDER</span> <span class="token keyword">BY</span> hits <span class="token keyword">DESC</span></code></pre></figure>
+<p>These CLI measurements used the same Graviton host, seven iterations per condition. The local index lived on NVMe. The warm column used a persistent <code class="nowrap">--cache-dir</code>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th style="text-align:right">Cold Parquet GETs</th>
+<th style="text-align:right">Parquet MB</th>
+<th style="text-align:right">Cold sidecar GETs</th>
+<th style="text-align:right">Cold p50 / p95 ms</th>
+<th style="text-align:right">Warm p50 / p95 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Raw Parquet</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3.04</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">587.91 / 645.56</td>
+<td style="text-align:right">626.80 / 641.36</td>
+</tr>
+<tr>
+<td>S3 sidecar</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1.34</td>
+<td style="text-align:right">6</td>
+<td style="text-align:right">482.66 / 495.71</td>
+<td style="text-align:right">271.84 / 302.90</td>
+</tr>
+<tr>
+<td>Local sidecar</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1.34</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">216.92 / 236.88</td>
+<td style="text-align:right">276.36 / 305.67</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both indexes cut Parquet traffic by 56% while leaving the number of Parquet requests unchanged. The cold S3 path also fetched six sidecar ranges. The 266 ms difference between the two indexed medians largely disappeared on the warm run. For a scheduled job, test whether the next process actually inherits that cache directory before using the warm figure in a capacity estimate.</p>
+<h2 id="when-the-footer-answers-an-aggregate" tabindex="-1"><a class="heading-link" href="#when-the-footer-answers-an-aggregate">When the footer answers an aggregate</a></h2>
+<p>Consider sorted rows for one service with user IDs <code class="nowrap">a, a, b</code> in the first block and <code class="nowrap">b, c, c</code> in the second. With the key <code class="nowrap">[service, user]</code>, each block records two distinct runs at depth two in <code class="nowrap">KeyRuns</code>. The second block shares both leading key fields with the previous block at the boundary. Its <code class="nowrap">KeyShared</code> is two. The exact user count is 2 + 2 - 1 = 3. If another independently sorted part can contain user a again, the boundary correction alone is insufficient.</p>
+<p>Time grouping has a different shortcut. <code class="nowrap">TimeCounts</code> records UTC bucket counts at day, hour or minute resolution where available. A compatible aggregation can add whole buckets directly. A request starting at 12:00:17 cannot take all of the 12:00 minute on faith. A filter on a message also invalidates a plain time count unless the engine can establish which whole buckets qualify.</p>
+<p>The effect of order shows up in <a href="/blog/lynxdb-on-jsonbench/">November's JSONBench measurements</a>. These were local disk tests on a different machine, an AWS m6i.8xlarge with 32 vCPUs, 128 GB RAM and gp3 storage. The input was one billion Bluesky documents, 482.1 GB of JSON. The driver restarted the server and dropped the page cache before each query. Cold is the first execution, hot the faster of the next two. Times sum five queries.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>November 2026 run</th>
+<th style="text-align:right">Disk GB</th>
+<th style="text-align:right">Cold s</th>
+<th style="text-align:right">Hot s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LynxDB, sorted, Nov 20</td>
+<td style="text-align:right">92.7</td>
+<td style="text-align:right">0.48</td>
+<td style="text-align:right">0.18</td>
+</tr>
+<tr>
+<td>ClickHouse 26.11.1, published Nov 16</td>
+<td style="text-align:right">195.8</td>
+<td style="text-align:right">9.24</td>
+<td style="text-align:right">6.87</td>
+</tr>
+<tr>
+<td>LynxDB, daily partitions without a key, Nov 25</td>
+<td style="text-align:right">107.8</td>
+<td style="text-align:right">34.95</td>
+<td style="text-align:right">10.19</td>
+</tr>
+</tbody>
+</table></div>
+<p>The sorted entry used one 366-day partition and ordered by kind, operation, collection and account, then time. A November 24 rerun of ClickHouse 26.12.1 took 5.32 s cold and 3.91 s hot. Row counts differed slightly across engines. The November 25 comparison against 26.12.1 found small answer differences in two queries. The <a href="https://benchmark.lynxdb.org/">benchmark site</a> tracks results separately from this historical snapshot.</p>
+<p>In the November 25 measurement run on <code class="nowrap">657aa79f</code>, the sorted version of the exact distinct-account query opened 14 of 61,246 blocks and peaked at 190 MiB. The daily unkeyed version read 11.8 GB and peaked at 14.5 GiB. Even keeping the key and switching to daily partitions raised the hot time for that query from 0.053 s to 1.05 s. Each day could contain the same accounts.</p>
+<p>For an incident archive, choose the key against the questions that recur across shifts. A service-first key buys little for a global hunt across unknown services. Test that hunt separately, including the first cold read. It is often the query that matters most when the alarm rings.</p>
+
+  </article>
+  <p class="post__end"><a class="back-link" href="../"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M11 6H3M6.5 2.5 3 6l3.5 3.5"/></svg>All posts</a></p>
+</div>
+<aside class="more" aria-labelledby="more-h">
+  <div class="wrap">
+    <div class="more__head"><h2 id="more-h">More posts</h2><a class="link" href="../">All posts</a></div>
+    <div class="card-grid"><article class="card-post">
+  <div class="card-post__media"><img src="../s3-storage/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
+    <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../lake-indexing/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
+    <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../serverless-logs/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
+    <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
+  </div>
+</article>
+
+    </div>
+  </div>
+</aside>
+
+</main>
+
+<footer class="footer closing blog-close" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head">
+        <h2 id="close-h">Start with one log file</h2>
+        <p class="t-lead">Install the binary, then pipe a file into <code>lynxdb query</code>.</p>
+        <div class="close__row">
+          <div class="cmd close__cmd"><code>curl -fsSL https://lynxdb.org/install.sh | sh</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the install command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+          <a class="btn btn--primary" href="../../#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
+        </div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../../#server">Server</a></li><li><a href="../../#engine">Engine</a></li><li><a href="../../#benchmark">Benchmark</a></li><li><a href="../../#ingest">Ingest</a></li><li><a href="../">Blog</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
+        <div class="span-2 footer__col">
+          <h3>LynxDB on S3</h3>
+          <ul>
+            <li><a href="../s3-storage/">Storage</a></li>
+            <li><a href="../lake-indexing/">Indexing</a></li>
+            <li><a href="../serverless-logs/">Serverless</a></li>
+            <li><a href="../query-speed/">Query speed</a></li></ul>
+        </div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 LynxDB &nbsp; Apache 2.0 &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.bsky.social">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
+        <a class="feed-link" href="../feed.xml">Blog feed</a>
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" role="status" data-copy-status></span>
+</footer>
+
+
+<script type="module" src="../../theme.js"></script>
+<script type="module" src="../blog.js"></script>
+</body>
+</html>

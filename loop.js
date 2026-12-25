@@ -8,6 +8,7 @@
 
     const loop = figureLoop({ root, box, scenes, first, rest, onHold, onRun });
     loop.takeOver();   // a visitor used a control: hold, and start from the first picture on Play
+    loop.seek(index);  // play a particular scene, or show its final frame if motion is off
 
   A scene is { run(wait), end(), skip() }: run awaits wait(ms) between its steps (it rejects when the
   loop stops), end() sets the scene's last state at once, skip() leaves the scene out for now.
@@ -21,6 +22,7 @@ const STOP = Symbol('stop');
 export function figureLoop({ root, box, scenes, first, rest = 600, onHold = () => {}, onRun = () => {} }) {
   const pending = new Set();
   let idx = 0, cur = null, running = false, onScreen = false, paused = false, takenOver = false;
+  let seeking = false;
   const wait = ms => new Promise((res, rej) => {
     const p = { rej, t: setTimeout(() => { pending.delete(p); res(); }, ms) };
     pending.add(p);
@@ -32,7 +34,8 @@ export function figureLoop({ root, box, scenes, first, rest = 600, onHold = () =
     running = true;
     onRun(true);
     try {
-      await wait(rest);
+      if (!seeking) await wait(rest);
+      seeking = false;
       for (;;) {
         cur = scenes[idx];
         if (!cur.skip?.()) await cur.run(wait);
@@ -44,6 +47,8 @@ export function figureLoop({ root, box, scenes, first, rest = 600, onHold = () =
     } finally {
       running = false;
       onRun(false);
+      // A seek interrupts the previous wait. Restart only after its scene has unwound.
+      if (seeking) update();
     }
   }
   function hold() {
@@ -87,6 +92,14 @@ export function figureLoop({ root, box, scenes, first, rest = 600, onHold = () =
   for (const q of [phoneQ, reducedQ]) q.addEventListener('change', () => { setButton(); update(); });
 
   return {
+    seek(index) {
+      abort();
+      idx = index;
+      cur = null;
+      seeking = true;
+      scenes[idx].end();
+      update();
+    },
     takeOver() {
       takenOver = true;
       const b = box && box.querySelector(':scope > .loop-pause');

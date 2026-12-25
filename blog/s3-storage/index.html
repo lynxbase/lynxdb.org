@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Five S3 reads for a trace, zero on the second pass · LynxDB blog</title>
+<meta name="description" content="A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://lynxdb.org/blog/s3-storage/">
+<link rel="alternate" type="text/markdown" href="https://lynxdb.org/blog/s3-storage.md">
+<link rel="describedby" href="/llms.txt">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="LynxDB">
+<meta property="og:title" content="Five S3 reads for a trace, zero on the second pass">
+<meta property="og:description" content="A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.">
+<meta property="og:url" content="https://lynxdb.org/blog/s3-storage/">
+<meta property="og:image" content="https://lynxdb.org/blog/s3-storage/thumb.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="article:published_time" content="2026-12-25">
+<meta property="article:tag" content="Engine">
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/s3-storage/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/s3-storage/#article","mainEntityOfPage":"https://lynxdb.org/blog/s3-storage/","headline":"Five S3 reads for a trace, zero on the second pass","description":"A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.","datePublished":"2026-12-25","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/s3-storage/thumb.png"}</script>
+<link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f1f3ef">
+<link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
+<link rel="preload" href="../../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/system.css">
+<link rel="stylesheet" href="../../assets/motion/motion.css">
+<script>(() => { let t = null; try { t = localStorage.getItem('lynxdb-theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })()</script>
+<style>
+:root {
+  --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
+  --p-accent: #227847; --p-accent-ink: #f1f3ef; --p-action: #227847; --p-action-ink: #f1f3ef;
+  --p-inv-bg: #171b17; --p-inv-surface: #232723; --p-inv-ink: #f1f3ef; --p-inv-muted: #969994;
+  --p-inv-accent: #227847; --p-inv-accent-ink: #f1f3ef; --p-inv-action: #227847; --p-inv-action-ink: #f1f3ef;
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+</style>
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../blog.css">
+</head>
+<body class="blog-page">
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30">LynxDB</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="../../#server">Server</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#engine">Engine</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#benchmark">Benchmark</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#ingest">Ingest</a></div>
+      <div class="nav__item">
+        <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Start</p>
+              <a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start<span>Run a first query</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">Pipe mode<span>Query files without a server</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/server-mode">Server mode<span>Keep logs on disk</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Reference</p>
+              <a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide<span>Commands and functions</span></a>
+              <a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data<span>Shippers, API and syslog</span></a>
+              <a href="https://docs.lynxdb.org/docs/api/overview">REST API<span>Query and ingest over HTTP</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="../" aria-current="true">Blog</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="https://benchmark.lynxdb.org/">Benchmarks</a>
+      <a class="btn btn--primary" href="../../#install">Install LynxDB</a>
+      <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main id="content" class="blog-main">
+<div class="wrap post">
+  <header class="post__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Engine</span></nav>
+    <h1 class="post__title">Five S3 reads for a trace, zero on the second pass</h1>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </header>
+  <p class="post__lead">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
+  <nav class="series" aria-label="LynxDB on S3">
+    <strong>LynxDB on S3</strong>
+    <a href="../s3-storage/" aria-current="page">1. Storage</a>
+    <a href="../lake-indexing/">2. Indexing</a>
+    <a href="../serverless-logs/">3. Serverless</a>
+    <a href="../query-speed/">4. Query speed</a>
+  </nav>
+  <details class="toc toc--inline">
+    <summary>On this page</summary>
+    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#what-survives-loss-of-a-host">What survives loss of a host</a></li><li><a href="#what-fences-a-paused-writer">What fences a paused writer</a></li><li><a href="#put-the-wal-and-parts-on-s3">Put the WAL and parts on S3</a></li><li><a href="#where-five-requests-go">Where five requests go</a></li><li><a href="#offload-yesterday-and-admit-late-events">Offload yesterday and admit late events</a></li><li><a href="#price-a-raw-tib">Price a raw TiB</a></li></ol></nav>
+  </details>
+  <aside class="post__rail">
+    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#what-survives-loss-of-a-host">What survives loss of a host</a></li><li><a href="#what-fences-a-paused-writer">What fences a paused writer</a></li><li><a href="#put-the-wal-and-parts-on-s3">Put the WAL and parts on S3</a></li><li><a href="#where-five-requests-go">Where five requests go</a></li><li><a href="#offload-yesterday-and-admit-late-events">Offload yesterday and admit late events</a></li><li><a href="#price-a-raw-tib">Price a raw TiB</a></li></ol></nav>
+  </aside>
+  <article class="prose">
+<p>A payment fails. The incident responder has a trace ID and needs the events on either side of the failure. Keeping every day of telemetry on local disks buys a fast first lookup at the cost of provisioning for the entire retention period. Moving yesterday's logs to S3 changes two things. The first lookup can pay several network round trips. And when a shipper reconnects, its oldest events belong to a day the server has already moved.</p>
+<p>We tested those two cases on one <a href="https://lynxdb.org">LynxDB</a> server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.</p>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-head"><b>Two reads of the same trace ID</b><span>1 of 65 blocks survives</span></div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Empty cache</b><span>L1 miss, L2 miss</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>S3 range reads</b><span>5 GETs, 367.8 KB</span><em>Fill both cache tiers</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Verify the candidate</b><span>123.85 ms cold</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Warm cache</b><span>L1 hit</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box is-none"><b>No remote reads</b><span>0 GETs, 0 B</span><em>Serve the ranges from RAM</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Verify the candidate</b><span>0.84 ms median</span></div>
+</div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Time to return the matching row</b><span>milliseconds</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Cold</span><span class="fig-track"><i style="--w: 96.76%"></i></span><b>123.85 ms</b></li>
+<li class="fig-bar is-lx"><span>Warm</span><span class="fig-track"><i style="--w: 0.66%"></i></span><b>0.84 ms</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i style="--x: 25%">32</i><i style="--x: 50%">64</i><i style="--x: 75%">96</i><i style="--x: 100%">128</i></span></div>
+</div>
+</div>
+<figcaption>An equality lookup over 1,002,000 events on an m7gd.2xlarge. The cold run fetched 367.8 KB. The warm time is the median of 15 repetitions with the result cache off.</figcaption>
+</figure>
+<h2 id="what-survives-loss-of-a-host" tabindex="-1"><a class="heading-link" href="#what-survives-loss-of-a-host">What survives loss of a host</a></h2>
+<p>A part is an immutable file of sorted rows in LynxDB's LXPT format. A manifest identifies the parts a reader should see. Uploading a part and publishing it are separate operations. Between accepting a batch and committing the parts that contain it, the writer needs a way to replay the batch.</p>
+<p>We sent the same million OpenTelemetry events in eight concurrent NDJSON streams, 333.12 MB on the wire. The December 25 run used an m7gd.2xlarge in eu-north-1b with eight Graviton3 vCPUs, NEON, 32 GiB of RAM, 442 GiB of XFS instance-store NVMe and an S3 gateway endpoint. The baseline was build 26.12.4.43+78.g0d26260, Go 1.27.5 with SIMD enabled. Sizes transferred are decimal, memory limits are binary. The experiment also included a patched build for tiering diagnostics.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Storage and acknowledgement</th>
+<th style="text-align:right">Elapsed</th>
+<th style="text-align:right">Rows/s</th>
+<th style="text-align:right">MB/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="nowrap">s3_primary</code>, S3 WAL</td>
+<td style="text-align:right">3.164 s</td>
+<td style="text-align:right">316,071</td>
+<td style="text-align:right">105.29</td>
+</tr>
+<tr>
+<td><code class="nowrap">hybrid</code>, local WAL</td>
+<td style="text-align:right">0.357 s</td>
+<td style="text-align:right">2,802,237</td>
+<td style="text-align:right">933.49</td>
+</tr>
+</tbody>
+</table></div>
+<p>The second row measures a burst into a local write-ahead log (WAL). The clock stopped before the background copy. Losing the instance store at that point can lose acknowledged hot data. A process restart with the disk intact can replay the local WAL. A team that must recover after losing the disk needs to account for that distinction before using the faster number.</p>
+<p>With <code class="nowrap">s3_durable</code>, batches from multiple indexes can share an S3 WAL object. For S3 Standard the default group closes at 4 MiB of uncompressed input or after 250 ms. A batch can carry the group past the size threshold. The timer limits time spent gathering a group, and the upload still has to finish. At low traffic a small request can spend most of its latency waiting for the timer.</p>
+<p>Our burst produced 52 WAL PUTs with 3.60x Zstd compression. Once the committed sequence watermark covered the last record in each segment, the server deleted all 52. Compaction left five parts. The run recorded 9.29x compression for the stored data. The WAL and the columnar files encode different representations, so sizing the transient backlog from the final compression ratio would underestimate it.</p>
+<h2 id="what-fences-a-paused-writer" tabindex="-1"><a class="heading-link" href="#what-fences-a-paused-writer">What fences a paused writer</a></h2>
+<p>Suppose writer A has published manifest 41. It prepares 42 and pauses long enough for a replacement to start. An advisory object at <code class="nowrap">_catalog/lease.json</code> lets the replacement detect a live writer. The defaults are a 30 second expiry and a refresh every 10 seconds. An expired lease tells B it can try to take over. It says nothing about whether A will wake up.</p>
+<p>The engine's fault test stalls A immediately before its conditional PUT. B opens the manifest at 41, increments the writer epoch and creates 42 with no changes to the part set. It then commits sequences 43 through 50. When A resumes, its PUT for 42 carries <code class="nowrap">If-None-Match: *</code>. The key exists. A reads the winner, sees the newer epoch and returns <code class="nowrap">ErrFenced</code>. None of B's records is overwritten.</p>
+<p>There is a second reason to read the winner. If a PUT succeeded and its response was lost, retrying against the same key also finds an existing object. A commit nonce identifies a replay of the writer's own successful operation. Treating every conditional failure as a takeover would stop a healthy writer after an ambiguous timeout.</p>
+<p>At boot the server reconstructs the live set from manifest metadata and installs lazy handles for remote parts. A clean restart in the test reached readiness in 1.1 to 1.5 seconds with <strong>zero GETs against part files</strong>. Catalog and manifest reads still count toward startup, and an unclean shutdown can add WAL replay. Readiness tells you little about the first lookup.</p>
+<h2 id="put-the-wal-and-parts-on-s3" tabindex="-1"><a class="heading-link" href="#put-the-wal-and-parts-on-s3">Put the WAL and parts on S3</a></h2>
+<p>For a private test host, pick an unused bucket name, grant the instance role bucket listing plus object read, write and delete access under the test prefixes, and give the server a writable NVMe directory. This example binds to loopback. The measured server also required an API key.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token builtin class-name">export</span> <span class="token assign-left variable">AWS_REGION</span><span class="token operator">=</span>eu-north-1
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">LYNXDB_STORAGE_S3_BUCKET</span><span class="token operator">=</span>replace-with-your-unique-test-bucket
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">LYNXDB_INGEST_WAL_S3_BUCKET</span><span class="token operator">=</span><span class="token string">"<span class="token variable">$LYNXDB_STORAGE_S3_BUCKET</span>"</span>
+aws s3 mb <span class="token string">"s3://<span class="token variable">$LYNXDB_STORAGE_S3_BUCKET</span>"</span> <span class="token parameter variable">--region</span> <span class="token string">"<span class="token variable">$AWS_REGION</span>"</span></code></pre></figure>
+<p>Save the following as <code class="nowrap">lynxdb.yaml</code>. The two environment variables supply the bucket names. Set durability explicitly since the default is <code class="nowrap">memory</code>.</p>
+<figure class="code" data-lang="yaml"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-yaml"><span class="token key atrule">listen</span><span class="token punctuation">:</span> 127.0.0.1<span class="token punctuation">:</span><span class="token number">3100</span>
+<span class="token key atrule">data_dir</span><span class="token punctuation">:</span> /nvme/lynxdb/primary
+<span class="token key atrule">storage</span><span class="token punctuation">:</span>
+  <span class="token key atrule">mode</span><span class="token punctuation">:</span> s3_primary
+  <span class="token key atrule">s3</span><span class="token punctuation">:</span>
+    <span class="token key atrule">region</span><span class="token punctuation">:</span> eu<span class="token punctuation">-</span>north<span class="token punctuation">-</span><span class="token number">1</span>
+    <span class="token key atrule">prefix</span><span class="token punctuation">:</span> primary/
+  <span class="token key atrule">cache</span><span class="token punctuation">:</span>
+    <span class="token key atrule">ram_bytes</span><span class="token punctuation">:</span> 1gb
+    <span class="token key atrule">disk_bytes</span><span class="token punctuation">:</span> 8gb
+    <span class="token key atrule">direct_io</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+    <span class="token key atrule">write_through</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+<span class="token key atrule">ingest</span><span class="token punctuation">:</span>
+  <span class="token key atrule">durability</span><span class="token punctuation">:</span> s3_durable
+  <span class="token key atrule">wal</span><span class="token punctuation">:</span>
+    <span class="token key atrule">s3_region</span><span class="token punctuation">:</span> eu<span class="token punctuation">-</span>north<span class="token punctuation">-</span><span class="token number">1</span>
+    <span class="token key atrule">s3_prefix</span><span class="token punctuation">:</span> primary<span class="token punctuation">-</span>wal/
+<span class="token key atrule">query</span><span class="token punctuation">:</span>
+  <span class="token key atrule">result_cache_bytes</span><span class="token punctuation">:</span> <span class="token number">0</span></code></pre></figure>
+<p>Start the server with <code>lynxdb server --config lynxdb.yaml</code>. In another shell, create a small input to check routing. The two rows let you test the lookup independently of the benchmark corpus.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token function">cat</span> <span class="token operator">></span> events.ndjson <span class="token operator">&lt;&lt;</span><span class="token string">'END'
+{"trace_id":"e882ef17265343e8a61b8e3f7d21d172","service":"gateway","status":502}
+{"trace_id":"f3e840a213ec43a3bf3dd7b633ca1122","service":"gateway","status":200}
+END</span>
+lynxdb ingest events.ndjson <span class="token parameter variable">--index</span> otel_s3</code></pre></figure>
+<p>Pass the selected expression to <code class="nowrap">lynxdb query</code> for PPL or <code class="nowrap">lynxdb sql</code> for SQL. To check the input before ingest, use <code>lynxdb query --file events.ndjson</code> or <code>lynxdb sql --file events.ndjson</code> and change the source to <code class="nowrap">main</code>.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>otel_s3
+<span class="token pipe">|</span> <span class="token keyword">where</span> trace_id <span class="token operator">=</span> <span class="token string">"e882ef17265343e8a61b8e3f7d21d172"</span>
+<span class="token pipe">|</span> <span class="token keyword">fields</span> trace_id<span class="token punctuation">,</span> service<span class="token punctuation">,</span> status</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> trace_id<span class="token punctuation">,</span> service<span class="token punctuation">,</span> <span class="token keyword">status</span>
+<span class="token keyword">FROM</span> otel_s3
+<span class="token keyword">WHERE</span> trace_id <span class="token operator">=</span> <span class="token string">'e882ef17265343e8a61b8e3f7d21d172'</span></code></pre></figure>
+<h2 id="where-five-requests-go" tabindex="-1"><a class="heading-link" href="#where-five-requests-go">Where five requests go</a></h2>
+<p>The block filter can rule out a trace ID cheaply. Reading the surviving block still requires locating its columns, checking the candidate rows and obtaining the requested values. A count of blocks cannot predict the count of requests. Multiple ranges can belong to one block, and one GET can cover ranges from several blocks in the same object.</p>
+<p>The reader first checks an L1 slab cache in RAM and an L2 cache on NVMe. The latter uses 64 MiB segments by default. On Linux, direct I/O keeps the kernel from holding another copy of that working set in its page cache. Filesystems that reject <code class="nowrap">O_DIRECT</code> with <code class="nowrap">EINVAL</code> can fall back to buffered I/O. Flushes and merges can populate the caches as they upload, so even the first query after ingest can hit.</p>
+<p>On a miss, concurrent readers can share an outstanding fetch. For distinct ranges the coalescer will bridge gaps of up to 128 KiB for metadata or 256 KiB for column data, with an 8 MiB default cap on a combined range. Two 32 KiB chunks separated by 96 KiB can arrive in one 160 KiB response. That saves a request at the price of transferring 2.5 times the useful data. Check both byte and request counters when changing the gap.</p>
+<p>We added 2,000 OTLP log records to the million NDJSON rows. Each warm series below has 15 observations, in milliseconds, with result caching disabled. The cold column is <strong>one observation after clearing the data caches</strong>. With 15 samples p99 says little beyond the slowest observed run.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Query</th>
+<th>After write, p50 / p95 / p99</th>
+<th style="text-align:right">Cold ms</th>
+<th>GETs and bytes</th>
+<th>Warm again, p50 / p95 / p99</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL trace ID</td>
+<td>0.84 / 1.01 / 1.03</td>
+<td style="text-align:right">123.85</td>
+<td>5, 367.8 KB</td>
+<td>0.84 / 1.00 / 1.01</td>
+</tr>
+<tr>
+<td>PPL two substring matches</td>
+<td>1.49 / 1.57 / 1.58</td>
+<td style="text-align:right">398.85</td>
+<td>35, 2.29 MB</td>
+<td>1.50 / 1.59 / 1.61</td>
+</tr>
+<tr>
+<td>SQL group by</td>
+<td>2.04 / 2.23 / 2.25</td>
+<td style="text-align:right">289.22</td>
+<td>75, 20.55 MB</td>
+<td>1.99 / 3.02 / 4.77</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both warm columns recorded zero S3 GETs. The substring query read about a ninth as many bytes as the group by and took longer cold. A single cold sample cannot isolate the cause. In particular, range requests can overlap in time, while a second set of reads may depend on the result of the first.</p>
+<p>To distinguish a cache hit from a query that pruned all the data, inspect finished queries on the server.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.query_log
+<span class="token pipe">|</span> <span class="token keyword">where</span> event_type <span class="token operator">=</span> <span class="token string">"finish"</span>
+<span class="token pipe">|</span> <span class="token keyword">sort</span> <span class="token operator">-</span>_time
+<span class="token pipe">|</span> <span class="token keyword">head</span> <span class="token number">8</span>
+<span class="token pipe">|</span> <span class="token keyword">fields</span> query_id<span class="token punctuation">,</span> duration_ms<span class="token punctuation">,</span> blocks_scanned<span class="token punctuation">,</span> blocks_pruned<span class="token punctuation">,</span> s3_gets<span class="token punctuation">,</span> s3_bytes</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> query_id<span class="token punctuation">,</span> duration_ms<span class="token punctuation">,</span> blocks_scanned<span class="token punctuation">,</span> blocks_pruned<span class="token punctuation">,</span> s3_gets<span class="token punctuation">,</span> s3_bytes
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span>query_log
+<span class="token keyword">WHERE</span> event_type <span class="token operator">=</span> <span class="token string">'finish'</span>
+<span class="token keyword">ORDER</span> <span class="token keyword">BY</span> _time <span class="token keyword">DESC</span> <span class="token keyword">LIMIT</span> <span class="token number">8</span></code></pre></figure>
+<p>Then check which cache served the reads.</p>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.caches
+<span class="token pipe">|</span> <span class="token keyword">fields</span> tier<span class="token punctuation">,</span> entries<span class="token punctuation">,</span> used_bytes<span class="token punctuation">,</span> limit_bytes<span class="token punctuation">,</span> hits<span class="token punctuation">,</span> misses<span class="token punctuation">,</span> hit_ratio<span class="token punctuation">,</span> singleflight_shared</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> tier<span class="token punctuation">,</span> entries<span class="token punctuation">,</span> used_bytes<span class="token punctuation">,</span> limit_bytes<span class="token punctuation">,</span> hits<span class="token punctuation">,</span> misses<span class="token punctuation">,</span>
+       hit_ratio<span class="token punctuation">,</span> singleflight_shared
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span>caches</code></pre></figure>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-table"><span class="t-d">┌─────────┬───────────┬───────┬─────────────┬────────┬─────────────────────┬──────────────┬────────────┐</span>
+<span class="t-d">│</span><b> entries </b><span class="t-d">│</span><b> hit_ratio </b><span class="t-d">│</span><b> hits  </b><span class="t-d">│</span><b> limit_bytes </b><span class="t-d">│</span><b> misses </b><span class="t-d">│</span><b> singleflight_shared </b><span class="t-d">│</span><b> tier         </b><span class="t-d">│</span><b> used_bytes </b><span class="t-d">│</span>
+<span class="t-d">├─────────┼───────────┼───────┼─────────────┼────────┼─────────────────────┼──────────────┼────────────┤</span>
+<span class="t-d">│</span><span class="t-n">     349 </span><span class="t-d">│</span><span class="t-n">         0 </span><span class="t-d">│</span><span class="t-n">     0 </span><span class="t-d">│</span>      8.0 GB <span class="t-d">│</span><span class="t-n">    476 </span><span class="t-d">│</span><span class="t-n">                   0 </span><span class="t-d">│</span> nvme_l2      <span class="t-d">│</span>    66.5 MB <span class="t-d">│</span>
+<span class="t-d">│</span><span class="t-n">       0 </span><span class="t-d">│</span><span class="t-n">         0 </span><span class="t-d">│</span><span class="t-n">     0 </span><span class="t-d">│</span>         0 B <span class="t-d">│</span><span class="t-n">      0 </span><span class="t-d">│</span><span class="t-n">                   0 </span><span class="t-d">│</span> query_result <span class="t-d">│</span>        0 B <span class="t-d">│</span>
+<span class="t-d">│</span><span class="t-n">     349 </span><span class="t-d">│</span><span class="t-n">    0.9157 </span><span class="t-d">│</span><span class="t-n"> 8,006 </span><span class="t-d">│</span>      1.0 GB <span class="t-d">│</span><span class="t-n">    737 </span><span class="t-d">│</span><span class="t-n">                  85 </span><span class="t-d">│</span> ram_l1       <span class="t-d">│</span>   256.0 MB <span class="t-d">│</span>
+<span class="t-d">└─────────┴───────────┴───────┴─────────────┴────────┴─────────────────────┴──────────────┴────────────┘</span></span></code></pre></figure>
+<p>This AWS snapshot has 349 entries in each data cache and <strong>zero L2 hits</strong>. All 8,006 hits landed in RAM. The trace number measures a working set that fits in L1. To size the NVMe tier for a longer investigation, repeat with a working set larger than RAM and watch for L2 hits as well as a drop in remote bytes.</p>
+<h2 id="offload-yesterday-and-admit-late-events" tabindex="-1"><a class="heading-link" href="#offload-yesterday-and-admit-late-events">Offload yesterday and admit late events</a></h2>
+<p>For the hybrid experiment, stop the first server, unset <code>LYNXDB_INGEST_WAL_S3_BUCKET</code> and keep the storage bucket variable. Use a separate data directory and prefix. These short intervals force movement in a test. They would generate unnecessary writes for a fleet that regularly delivers logs hours late.</p>
+<figure class="code" data-lang="yaml"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-yaml"><span class="token key atrule">listen</span><span class="token punctuation">:</span> 127.0.0.1<span class="token punctuation">:</span><span class="token number">3100</span>
+<span class="token key atrule">data_dir</span><span class="token punctuation">:</span> /nvme/lynxdb/hybrid
+<span class="token key atrule">storage</span><span class="token punctuation">:</span>
+  <span class="token key atrule">mode</span><span class="token punctuation">:</span> hybrid
+  <span class="token key atrule">partition</span><span class="token punctuation">:</span> 24h
+  <span class="token key atrule">hot_max_bytes</span><span class="token punctuation">:</span> 40mb
+  <span class="token key atrule">move_factor</span><span class="token punctuation">:</span> <span class="token number">0.2</span>
+  <span class="token key atrule">cold_recompact_ratio</span><span class="token punctuation">:</span> <span class="token number">0.01</span>
+  <span class="token key atrule">cold_recompact_max_deltas</span><span class="token punctuation">:</span> <span class="token number">2</span>
+  <span class="token key atrule">cold_recompact_after</span><span class="token punctuation">:</span> 5s
+  <span class="token key atrule">s3</span><span class="token punctuation">:</span>
+    <span class="token key atrule">region</span><span class="token punctuation">:</span> eu<span class="token punctuation">-</span>north<span class="token punctuation">-</span><span class="token number">1</span>
+    <span class="token key atrule">prefix</span><span class="token punctuation">:</span> hybrid/
+    <span class="token key atrule">cold_after</span><span class="token punctuation">:</span> 3s
+  <span class="token key atrule">cache</span><span class="token punctuation">:</span>
+    <span class="token key atrule">ram_bytes</span><span class="token punctuation">:</span> 1gb
+    <span class="token key atrule">disk_bytes</span><span class="token punctuation">:</span> 8gb
+<span class="token key atrule">ingest</span><span class="token punctuation">:</span>
+  <span class="token key atrule">durability</span><span class="token punctuation">:</span> local_wal
+<span class="token key atrule">query</span><span class="token punctuation">:</span>
+  <span class="token key atrule">result_cache_bytes</span><span class="token punctuation">:</span> <span class="token number">0</span></code></pre></figure>
+<p>Start with <code>lynxdb server --config hybrid.yaml</code> after saving this second file. Ingest a file spanning several previous UTC days with <code>lynxdb ingest history.ndjson --index otel_hybrid</code>. Include an ISO timestamp in <code class="nowrap">_time</code> on each row. Once the parts move, send another file with timestamps confined to the first few minutes of the earliest day.</p>
+<p>With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Closed partitions also qualify by age. The mover streams a part to S3, publishes the change in location and retires the local copy. Four closed days moved 54.05 MB in 0.905 seconds in our run. The current day stayed on NVMe.</p>
+<p>Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.</p>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-head"><b>Which cold parts change?</b><span>cold_recompact</span></div>
+<div class="fig-ladder">
+<div class="fig-ladder__head">Overlapping range</div>
+<div class="fig-ladder__head">Disjoint range</div>
+<div class="fig-box"><b>Part …RYE53</b><span>plus a late run</span><em>…001d</em></div>
+<div class="fig-box"><b>Part …Q39CN</b><span>130,530 rows</span><em>4.8 MB</em></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Merge</b><span>Read and rewrite</span></div>
+<div class="fig-box is-none"><b>Skip</b><span>Keep the same ID</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Part …G0ZP</b><span>134,970 rows</span><em>5.0 MB</em></div>
+<div class="fig-box"><b>Part …Q39CN</b><span>130,530 rows</span><em>4.8 MB</em></div>
+</div>
+</div>
+<figcaption>The December 21 partition after late events arrived. The merge took 197 ms and left the second part in place. The abbreviated part IDs show which file changed.</figcaption>
+</figure>
+<p>Three cases matter when estimating rewrite cost.</p>
+<ul>
+<li>A delta wholly in a gap can become its own part if large enough. A small one can merge with a neighbor.</li>
+<li>A selected range covering at most 75% of the base parts can be rewritten alone. The threshold counts parts, so a single large file can still dominate bytes.</li>
+<li>A wider selection or missing key bounds sends the job to a full merge. Two small batches at opposite ends of a day can span every part between them.</li>
+</ul>
+<figure class="code" data-lang="ppl"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-ppl"><span class="token keyword">source</span><span class="token operator">=</span>system.part_log
+<span class="token pipe">|</span> <span class="token keyword">where</span> event_type <span class="token operator">=</span> <span class="token string">"tier_move"</span> <span class="token keyword">or</span> event_type <span class="token operator">=</span> <span class="token string">"cold_recompact"</span>
+<span class="token pipe">|</span> <span class="token keyword">sort</span> _time
+<span class="token pipe">|</span> <span class="token keyword">fields</span> event_type<span class="token punctuation">,</span> partition<span class="token punctuation">,</span> part_id<span class="token punctuation">,</span> merged_from<span class="token punctuation">,</span> rows<span class="token punctuation">,</span> bytes_on_disk<span class="token punctuation">,</span> duration_ms</code></pre></figure>
+<figure class="code" data-lang="sql"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-sql"><span class="token keyword">SELECT</span> event_type<span class="token punctuation">,</span> <span class="token keyword">partition</span><span class="token punctuation">,</span> part_id<span class="token punctuation">,</span> merged_from<span class="token punctuation">,</span> <span class="token keyword">rows</span><span class="token punctuation">,</span> bytes_on_disk<span class="token punctuation">,</span> duration_ms
+<span class="token keyword">FROM</span> system<span class="token punctuation">.</span>part_log
+<span class="token keyword">WHERE</span> event_type <span class="token operator">IN</span> <span class="token punctuation">(</span><span class="token string">'tier_move'</span><span class="token punctuation">,</span> <span class="token string">'cold_recompact'</span><span class="token punctuation">)</span>
+<span class="token keyword">ORDER</span> <span class="token keyword">BY</span> _time</code></pre></figure>
+<p>In the patched run, the December 21 merge recorded 197 ms and 134,970 output rows in 5.0 MB. Its two inputs were a cold part and a delta. A second cold part, 130,530 rows in 4.8 MB, retained its identity. Comparing part IDs in <code class="nowrap">system.parts</code> before and after the write gives an independent check on the amount of history rewritten.</p>
+<h2 id="price-a-raw-tib" tabindex="-1"><a class="heading-link" href="#price-a-raw-tib">Price a raw TiB</a></h2>
+<p>The trade-off extends to the bill. At the run's $0.4536 per instance-hour and a sustained 100.4 MiB/s, one raw TiB would use about 2.90 instance-hours ($1.32). The model adds 170,500 WAL PUTs and 872,000 flush, merge and manifest PUTs at $0.005 per thousand ($5.21). That gives <strong>$6.53 per raw TiB</strong> before retention, reads and idle time. It extrapolates a short burst. Changing the batch size or the spread of late events changes the PUT count.</p>
+<p>At the measured 9.29x compression, one raw TiB occupies about 110.2 GiB. At the run’s $0.023 per GiB-month that adds $2.54 each month for the compressed parts alone. These estimates assume a same-region gateway endpoint. Keeping a server up between bursts incurs additional compute time.</p>
+<p>If the shipper already produces immutable Parquet, you can <a href="/blog/lake-indexing/#connect-s3-to-sqs">route creation events to SQS</a> and leave the files in place. <a href="/blog/lake-indexing/">The next article</a> measures that path from SQS receipt through manifest publication.</p>
+
+  </article>
+  <p class="post__end"><a class="back-link" href="../"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M11 6H3M6.5 2.5 3 6l3.5 3.5"/></svg>All posts</a></p>
+</div>
+<aside class="more" aria-labelledby="more-h">
+  <div class="wrap">
+    <div class="more__head"><h2 id="more-h">More posts</h2><a class="link" href="../">All posts</a></div>
+    <div class="card-grid"><article class="card-post">
+  <div class="card-post__media"><img src="../lake-indexing/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
+    <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../serverless-logs/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
+    <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../query-speed/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
+    <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+
+    </div>
+  </div>
+</aside>
+
+</main>
+
+<footer class="footer closing blog-close" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head">
+        <h2 id="close-h">Start with one log file</h2>
+        <p class="t-lead">Install the binary, then pipe a file into <code>lynxdb query</code>.</p>
+        <div class="close__row">
+          <div class="cmd close__cmd"><code>curl -fsSL https://lynxdb.org/install.sh | sh</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the install command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+          <a class="btn btn--primary" href="../../#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
+        </div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../../#server">Server</a></li><li><a href="../../#engine">Engine</a></li><li><a href="../../#benchmark">Benchmark</a></li><li><a href="../../#ingest">Ingest</a></li><li><a href="../">Blog</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
+        <div class="span-2 footer__col">
+          <h3>LynxDB on S3</h3>
+          <ul>
+            <li><a href="../s3-storage/">Storage</a></li>
+            <li><a href="../lake-indexing/">Indexing</a></li>
+            <li><a href="../serverless-logs/">Serverless</a></li>
+            <li><a href="../query-speed/">Query speed</a></li></ul>
+        </div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 LynxDB &nbsp; Apache 2.0 &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.bsky.social">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
+        <a class="feed-link" href="../feed.xml">Blog feed</a>
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" role="status" data-copy-status></span>
+</footer>
+
+
+<script type="module" src="../../theme.js"></script>
+<script type="module" src="../blog.js"></script>
+</body>
+</html>

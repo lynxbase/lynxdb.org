@@ -59,6 +59,8 @@ export const feedHtml = html => html.replace(/<img\b[^>]*data-theme-image="dark"
 
 export const others = (posts, url) => posts.filter(p => p.url !== url).slice(0, 3);
 
+export const postsBy = (posts, name) => posts.filter(post => post.data.authors?.includes(name));
+
 export function blogSchema(site, page, title, description, image, authors = [], tags = []) {
   const url = `${site.url}/blog${page.url}`;
   const publisher = { '@id': `${site.url}/#organization` };
@@ -76,6 +78,11 @@ export function blogSchema(site, page, title, description, image, authors = [], 
       description: site.description,
       isPartOf: { '@id': `${site.url}/#website` },
     });
+  } else if (page.url.startsWith('/@')) {
+    Object.assign(schema, {
+      '@type': 'ProfilePage',
+      mainEntity: { '@type': 'Person', name: title, url, image: new URL(image, url).href },
+    });
   } else {
     Object.assign(schema, {
       '@type': 'BlogPosting',
@@ -84,7 +91,12 @@ export function blogSchema(site, page, title, description, image, authors = [], 
       headline: title,
       description,
       datePublished: isoDate(page.date),
-      author: authors.map(name => ({ '@type': site.authors?.[name]?.schemaType ?? 'Person', name })),
+      author: authors.map(name => {
+        const author = site.authors?.[name];
+        const entry = { '@type': author?.schemaType ?? 'Person', name };
+        if (author?.handle) entry.url = `${site.url}/blog/@${author.handle}/`;
+        return entry;
+      }),
       keywords: tags,
       isPartOf: { '@id': `${site.url}/blog/#blog` },
     });

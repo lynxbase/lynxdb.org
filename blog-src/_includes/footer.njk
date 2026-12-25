@@ -16,14 +16,23 @@
       <div class="grid">
         <div class="span-4 stack-4">
           <a class="nav__logo brand" href="{{ toSite }}"><img class="brand__mark" data-mark src="{{ toSite }}img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
-          <p class="footer__lede">An open-source log database in one binary.<span class="footer__more"> Query a file from the shell, or keep a billion events on one server.</span></p>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
         </div>
         <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="{{ toSite }}#server">Server</a></li><li><a href="{{ toSite }}#engine">Engine</a></li><li><a href="{{ toSite }}#benchmark">Benchmark</a></li><li><a href="{{ toSite }}#ingest">Ingest</a></li><li><a href="{{ toBlog }}">Blog</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Community</h3><ul><li><a href="https://github.com/lynxbase/lynxdb">GitHub</a></li><li><a href="https://discord.gg/RgggCFdgWK">Discord</a></li><li><a href="https://github.com/lynxbase/lynxdb/releases">Releases</a></li><li><a href="https://github.com/lynxbase/lynxdb/blob/main/CONTRIBUTING.md">Contributing</a></li><li class="footer__more"><a href="https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md">Security</a></li></ul></div>
+        {% if seriesPart or profile %}<div class="span-2 footer__col">
+          <h3>LynxDB on S3</h3>
+          <ul>{%- for item in collections.posts %}{% if item.data.seriesPart %}
+            <li><a href="{{ toBlog }}{{ item.fileSlug }}/">{{ item.data.seriesLabel }}</a></li>
+          {%- endif %}{% endfor %}</ul>
+        </div>{% else %}<div class="span-2 footer__col"><h3>Community</h3><ul><li><a href="https://github.com/lynxbase/lynxdb">GitHub</a></li><li><a href="https://discord.gg/RgggCFdgWK">Discord</a></li><li><a href="https://github.com/lynxbase/lynxdb/releases">Releases</a></li><li><a href="https://github.com/lynxbase/lynxdb/blob/main/CONTRIBUTING.md">Contributing</a></li><li class="footer__more"><a href="https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md">Security</a></li></ul></div>{% endif %}
       </div>
       <div class="footer__legal">
-        <span>&copy; 2026 LynxDB &nbsp; <a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a> &nbsp; Product names and logos are trademarks of their owners.</span>
+        <span>&copy; 2026 LynxDB &nbsp; {% if seriesPart or profile %}Apache 2.0{% else %}<a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a>{% endif %} &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.bsky.social">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
         <a class="feed-link" href="{{ toBlog }}feed.xml">Blog feed</a>
       </div>
     </div>

@@ -18,7 +18,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta property="article:published_time" content="2026-11-27">
 <meta property="article:tag" content="Engine">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/inside-the-lynxdb-engine/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/inside-the-lynxdb-engine/#article","mainEntityOfPage":"https://lynxdb.org/blog/inside-the-lynxdb-engine/","headline":"Twenty-eight bytes from the end: inside the LynxDB engine","description":"LynxDB opens a part file from its last 28 bytes, which locate a footer that describes every block: its first sort key, its key runs, its rows per hour. This post follows the Bluesky events from JSON lines into that footer, shows which queries end there and what the design costs, and sets each piece beside ClickHouse's MergeTree.","datePublished":"2026-11-27","author":[{"@type":"Person","name":"Evgenii Orlov"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/inside-the-lynxdb-engine/thumb.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/inside-the-lynxdb-engine/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/inside-the-lynxdb-engine/#article","mainEntityOfPage":"https://lynxdb.org/blog/inside-the-lynxdb-engine/","headline":"Twenty-eight bytes from the end: inside the LynxDB engine","description":"LynxDB opens a part file from its last 28 bytes, which locate a footer that describes every block: its first sort key, its key runs, its rows per hour. This post follows the Bluesky events from JSON lines into that footer, shows which queries end there and what the design costs, and sets each piece beside ClickHouse's MergeTree.","datePublished":"2026-11-27","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Engine"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/inside-the-lynxdb-engine/thumb.png"}</script>
 <link rel="icon" href="../../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f1f3ef">
 <link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
@@ -93,7 +93,7 @@
     <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Engine</span></nav>
     <h1 class="post__title">Twenty-eight bytes from the end: inside the LynxDB engine</h1>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov.jpg" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
 <span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-11-27">27 November 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>16 min read</span></p>
   </header>
@@ -387,25 +387,36 @@ footer.sort_key        75</code></pre></figure>
   <div class="wrap">
     <div class="more__head"><h2 id="more-h">More posts</h2><a class="link" href="../">All posts</a></div>
     <div class="card-grid"><article class="card-post">
-  <div class="card-post__media"><img src="../lynxdb-on-jsonbench/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__media"><img src="../s3-storage/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
   <div class="card-post__text">
-    <h2 class="card-post__title"><a href="../lynxdb-on-jsonbench/">Fourteen blocks of 61,246: how LynxDB answers JSONBench in 0.18 s</a></h2>
-    <p class="card-post__excerpt">LynxDB answers JSONBench&#39;s five queries over 1 billion Bluesky events in 0.18 s on a warm cache; ClickHouse&#39;s published result is 6.9 s. Most of the answer comes from metadata kept per block: the exact distinct count in Q2 opens 14 of 61,246 blocks. Without its sort key LynxDB takes 10.2 s, and ClickHouse is faster.</p>
+    <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
+    <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov.jpg" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
-<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-11-27">27 November 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>17 min read</span></p>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
   </div>
 </article>
 <article class="card-post">
-  <div class="card-post__media"><img src="../querying-an-access-log/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__media"><img src="../lake-indexing/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
   <div class="card-post__text">
-    <h2 class="card-post__title"><a href="../querying-an-access-log/">Five questions for an access log, answered from the shell</a></h2>
-    <p class="card-post__excerpt">lynxdb query loads a log file, runs one PPL query over it and exits, with no server to start. We ask a 1,000-line access log where its server errors come from and when they happened.</p>
+    <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
+    <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
     <p class="post-meta"><span class="byline">
-  <span class="byline__author"><img class="avatar" src="../../img/eorlov.jpg" alt="" width="24" height="24">Evgenii Orlov</span>
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
-<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-11-27">27 November 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>4 min read</span></p>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="../serverless-logs/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2>
+    <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
   </div>
 </article>
 
@@ -431,7 +442,7 @@ footer.sort_key        75</code></pre></figure>
       <div class="grid">
         <div class="span-4 stack-4">
           <a class="nav__logo brand" href="../../"><img class="brand__mark" data-mark src="../../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
-          <p class="footer__lede">An open-source log database in one binary.<span class="footer__more"> Query a file from the shell, or keep a billion events on one server.</span></p>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
         </div>
         <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../../#server">Server</a></li><li><a href="../../#engine">Engine</a></li><li><a href="../../#benchmark">Benchmark</a></li><li><a href="../../#ingest">Ingest</a></li><li><a href="../">Blog</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
@@ -439,6 +450,10 @@ footer.sort_key        75</code></pre></figure>
       </div>
       <div class="footer__legal">
         <span>&copy; 2026 LynxDB &nbsp; <a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a> &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.bsky.social">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
         <a class="feed-link" href="../feed.xml">Blog feed</a>
       </div>
     </div>

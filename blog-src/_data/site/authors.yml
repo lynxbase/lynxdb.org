@@ -6,5 +6,6 @@ LynxDB team:
   schemaType: Organization
 
 Evgenii Orlov:
-  picture: img/eorlov.jpg
+  handle: evgenii.orlov
+  picture: img/eorlov-avatar.png
   schemaType: Person
