@@ -14,6 +14,14 @@ layout: base
   {%- if excerpt %}
   <p class="post__lead">{{ excerpt }}</p>
   {%- endif %}
+  {%- if seriesPart %}
+  <nav class="series" aria-label="LynxDB on S3">
+    <strong>LynxDB on S3</strong>
+    {%- for item in collections.posts %}{% if item.data.seriesPart %}
+    <a href="{{ toBlog }}{{ item.fileSlug }}/"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.data.seriesPart }}. {{ item.data.seriesLabel }}</a>
+    {%- endif %}{% endfor %}
+  </nav>
+  {%- endif %}
   {%- if contents %}
   <details class="toc toc--inline">
     <summary>On this page</summary>

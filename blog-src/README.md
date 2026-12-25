@@ -127,3 +127,10 @@ duckdb/duckdb-web repository (`_layouts/post.html`, `_includes/card.html`, `_dat
 | An Atom feed (`feed.xml`) | `blog/feed.xml`, with each post's full text |
 | A light and a dark theme with a switch in the bar | The landing's themes and switch |
 | A search overlay across the site (Cmd+K) | Left out: the site has no search |
+
+## Pair PPL and SQL examples
+
+Place a fenced `ppl` block directly before its equivalent fenced `sql` block, with only a blank
+line between them. Put the shared output in a `console` block after the pair. Each pair gets
+its own language tabs. Use the arrow keys, Home or End to switch. Copy acts on the visible
+query. Both dialects stay readable in Markdown, in the feed and with JavaScript disabled.

@@ -186,6 +186,30 @@ Querying logs with LynxDB, how its engine reads them, and what each release chan
 
 [Feed](https://lynxdb.org/blog/feed.xml)
 
+## [Five S3 reads for a trace, zero on the second pass](https://lynxdb.org/blog/s3-storage/)
+
+A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
+
+LynxDB team · 25 December 2026 · 10 min read
+
+## [When can a Parquet indexer delete an SQS message?](https://lynxdb.org/blog/lake-indexing/)
+
+We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
+
+LynxDB team · 25 December 2026 · 9 min read
+
+## [When should a log query outlive its process?](https://lynxdb.org/blog/serverless-logs/)
+
+A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
+
+LynxDB team · 25 December 2026 · 8 min read
+
+## [What lets a trace lookup skip 64 of 65 blocks?](https://lynxdb.org/blog/query-speed/)
+
+One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
+
+LynxDB team · 25 December 2026 · 9 min read
+
 ## [Twenty-eight bytes from the end: inside the LynxDB engine](https://lynxdb.org/blog/inside-the-lynxdb-engine/)
 
 LynxDB opens a part file from its last 28 bytes, which locate a footer that describes every block: its first sort key, its key runs, its rows per hour. This post follows the Bluesky events from JSON lines into that footer, shows which queries end there and what the design costs, and sets each piece beside ClickHouse's MergeTree.
@@ -203,6 +227,912 @@ Evgenii Orlov · 27 November 2026 · 17 min read
 lynxdb query loads a log file, runs one PPL query over it and exits, with no server to start. We ask a 1,000-line access log where its server errors come from and when they happened.
 
 Evgenii Orlov · 27 November 2026 · 4 min read
+
+
+---
+
+Source: https://lynxdb.org/blog/serverless-logs/
+
+# When should a log query outlive its process?
+
+LynxDB team · 25 December 2026 · 8 min read
+
+A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
+
+A security engineer has a sample of denied requests from a gateway. The immediate question is which services were affected. Tomorrow an auditor might ask for the same breakdown for every day since a credential was issued. A dashboard polling every ten seconds would ask it 8,640 times a day.
+
+Raw audit logs have to survive all three uses. A process holding yesterday's hot columns in memory earns its keep on the dashboard. For a single investigation the engineer can start [LynxDB](https://lynxdb.org) where the data is accessible, read the necessary columns and exit. Here, **serverless** means the CLI owns query execution. The caller supplies CPU, memory and credentials, and pays for any object requests.
+
+![A lake query checks each object's identity, settles counts from metadata, selects pages or falls back to raw Parquet.](https://lynxdb.org/blog/serverless-logs/flow.svg)
+*One query can take different paths through files in the same prefix. A new file can contribute to the answer before its indexing event leaves the queue.*
+
+## Check the question on four lines
+
+The examples use the December 25 development build at 0d26260e. Check for `--lake` in `lynxdb query --help` and for `lynxdb sql` before using them. Start with a file small enough to spot a missing group.
+
+```shell
+cat > auth.ndjson <<'EOF'
+{"service":"api","status":403,"trace_id":"a1","message":"access denied"}
+{"service":"api","status":403,"trace_id":"b2","message":"access denied"}
+{"service":"billing","status":403,"trace_id":"c3","message":"access denied"}
+{"service":"api","status":200,"trace_id":"d4","message":"ok"}
+EOF
+```
+
+Save the selected query as `denied.ppl` or `denied.sql`. The service name breaks ties so two runs over the same input return equal counts in the same order.
+
+```ppl
+source=main
+| where status = 403
+| stats count() as denied by service
+| sort -denied, +service
+```
+
+```sql
+SELECT service, count(*) AS denied
+FROM main
+WHERE status = 403
+GROUP BY service
+ORDER BY denied DESC, service
+```
+
+Use the command matching the file. Both bind the local input to `main`.
+
+```shell
+lynxdb query --file auth.ndjson --format table --no-stats "$(cat denied.ppl)"
+lynxdb sql --file auth.ndjson --format table --no-stats "$(cat denied.sql)"
+```
+
+Both dialects printed the following rows locally.
+
+```console
+┌────────┬─────────┐
+│ denied │ service │
+├────────┼─────────┤
+│      2 │ api     │
+│      1 │ billing │
+└────────┴─────────┘
+(2 rows)
+```
+
+The two groups account for three of four requests. A check that compares only the number of groups would miss a dropped API request. For an automated investigation, capture `--format json` as one object per line on stdout, keep diagnostics on stderr and check the exit code before consuming either. Use `--format markdown` when attaching the same result to an incident report.
+
+## A round trip that kept the count and lost a key
+
+As a check, we exported those four rows to local Parquet on macOS arm64 with the same development revision. Save this projection as `export.ppl` or `export.sql`.
+
+```ppl
+source=main | fields service, status, trace_id, message
+```
+
+```sql
+SELECT service, status, trace_id, message FROM main
+```
+
+Run either export and repeat the original aggregation against the new file.
+
+```shell
+lynxdb query --file auth.ndjson -F parquet -o auth.parquet "$(cat export.ppl)"
+lynxdb query --file auth.parquet -F table --no-stats "$(cat denied.ppl)"
+```
+
+```shell
+lynxdb sql --file auth.ndjson -F parquet -o auth.parquet "$(cat export.sql)"
+lynxdb sql --file auth.parquet -F table --no-stats "$(cat denied.sql)"
+```
+
+```console
+┌────────┬─────────┐
+│ denied │ service │
+├────────┼─────────┤
+│      2 │ api     │
+│      1 │         │
+└────────┴─────────┘
+(2 rows)
+```
+
+**Both runs lost the billing label on the denied request.** The two exports were byte-identical. Reading the file directly with the project's Parquet library also showed an empty first service and paired `billing` with status 200. This narrows the failure to the export or shared Parquet handling. It does not isolate a cause. Both group counts and their sum survived, so even comparing the two dialects would miss the error.
+
+Keep the original NDJSON and check the mapping from trace ID to service and status before relying on a converted archive. The S3 measurements below used existing Parquet inputs, independent of this local export.
+
+## Move the query to S3
+
+Suppose the archive stores these fields as Parquet with an integer status column. Pick a closed day and a separate writable prefix for indexes. Give the CLI identity list and read access to that day's objects and read and write access to the index prefix. Substitute your bucket names below. Run these commands in the same region as the archive to keep cross-region transfers out of the comparison.
+
+```shell
+export AWS_REGION=eu-north-1
+lake=s3://example-audit/gateway/day=2026-12-21/
+idx=s3://example-index/gateway/day=2026-12-21/
+aws s3 ls "$lake" --recursive --summarize
+lynxdb index-lake "$lake" --region "$AWS_REGION" --index-prefix "$idx" \
+  --workers 8 --max-memory 2gb
+```
+
+The one-shot indexer reads the Parquet objects. It writes search structures alongside a manifest under `$idx`. The 2 GiB budget applies across indexing workers. It does not cap total process RSS. If the archive already has a shared index, skip the build and use its prefix.
+
+```shell
+lynxdb query --lake "$lake" --region "$AWS_REGION" --index-prefix "$idx" \
+  --analyze "$(cat denied.ppl)"
+lynxdb sql --lake "$lake" --region "$AWS_REGION" --index-prefix "$idx" \
+  --analyze "$(cat denied.sql)"
+```
+
+Repeat the selected command with `--no-sidecar` in place of `--index-prefix "$idx"`. Compare the result rows first, then compare `parquet_gets`, `parquet_bytes` and `sidecar_gets` on stderr. A sidecar can reduce bytes and add requests. A query that needs only the footer can finish faster without it.
+
+For an Iceberg table, pass the S3 table root to `--lake` and pin a retained snapshot with `--lake-snapshot` and its numeric ID. Record the ID with the result. Listing a table's data directory as ordinary Parquet can include files that compaction removed from the snapshot. A raw prefix has no such snapshot boundary. Use an immutable prefix or record object versions before claiming that two investigations covered identical input.
+
+## What a count can skip
+
+Remove the grouping and the status condition to isolate the work of counting.
+
+```ppl
+source=main | stats count() as events
+```
+
+```sql
+SELECT count(*) AS events FROM main
+```
+
+The executor checks each file against the shadow manifest using source URI, size and ETag. Its next step depends on what the sidecar can prove.
+
+- **Tier 0.** For a count the executor can sum exact virtual block counts from the sidecar's hot metadata. It builds a partial result for one file before adding it to the query total. A corrupt sidecar discovered halfway through cannot leave a partial count that a fallback would count again. Active Iceberg equality deletes disable this shortcut because the reader must inspect key columns.
+- **Tier 1.** A filter may leave candidate blocks. The page directory maps their row intervals to compressed Parquet ranges. The reader decodes predicate columns first, verifies matches and fetches projected values for surviving rows. A single surviving block can still touch several pages across multiple columns.
+- **Tier 2.** A missing or stale index sends that file through the raw reader. Partition pruning and projection still apply. If the indexed path encounters corruption after emitting rows, the raw reader can resume from a file row offset.
+
+During an upload test, eight files were visible when just six had indexes. The count returned 400,000 events. The profile reported 24 Tier 0 blocks and eight Tier 2 blocks, with two Parquet GETs. After all 20 files had landed and the indexer caught up, the count returned one million. The 80 Tier 0 blocks required 20 sidecar GETs and zero Parquet GETs. A dashboard watching only Parquet reads would report zero while S3 was still serving every file's index.
+
+## Measure the lifetime of the cache
+
+The December 25 AWS run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 vCPUs, 32 GiB RAM, XFS instance-store NVMe and an S3 gateway endpoint. The 20 OpenTelemetry files contained one million rows in 80 row groups, 56.21 MB compressed, half the files Zstd and half Snappy. The table shows CLI latency in milliseconds over seven iterations per condition. The warm runs enabled `--cache-dir`.
+
+| Query and sidecar location | Cold p50 / p95 | Warm p50 / p95 | Cold Parquet GETs | Cold sidecar GETs |
+| --- | ---: | ---: | ---: | ---: |
+| Count, raw | 164.58 / 179.12 | 230.68 / 240.57 | 20 | 0 |
+| Count, S3 | 243.54 / 284.96 | 307.63 / 336.32 | 0 | 20 |
+| Count, NVMe | 92.73 / 106.14 | 167.67 / 177.78 | 0 | 0 |
+| Trace lookup, raw | 515.59 / 532.32 | 335.12 / 398.61 | 80 | 0 |
+| Trace lookup, S3 | 713.52 / 728.98 | 265.40 / 280.67 | 81 | 40 |
+| Trace lookup, NVMe | 448.51 / 477.66 | 199.04 / 216.63 | 81 | 0 |
+
+For the trace lookup the remote index cut Parquet traffic from 59.34 MB to 43.11 MB. It added 40 cold sidecar GETs. Those fell to zero on the warm run. The indexed lookup went from losing by 198 ms cold to winning by 70 ms warm. Even the raw query improved with the disk cache. None of the count variants improved.
+
+The two local directories serve different purposes. Use `--index-dir /nvme/auth-index` instead of `--index-prefix` on both build and query commands to own a local index. Use `--cache-dir /nvme/auth-cache` on repeated queries to retain fetched ranges across processes. A job that discards its volume after every invocation should budget for the cold column.
+
+## When a process should stay up
+
+At one decimal petabyte, 100 MB files imply ten million objects. A layout of 1 MB files implies one billion. Even a hypothetical single GET per file at the run's $0.0004 per thousand would cost $4 versus $400 per pass, before listing, computation or extra reads. These are arithmetic examples. The largest count above covered 20 files. Restrict the input by date, tenant or Iceberg partition before projecting a latency from a small sample.
+
+For a continuously growing archive, [connect S3 to SQS](https://lynxdb.org/blog/lake-indexing/#connect-s3-to-sqs) and let a server build shared sidecars as objects arrive. Query clients can still exit. On 2,000 small files the patched 32-worker consumer drained 362.62 files/s, but the last manifest publication took the total to 10.263 seconds. At the measured host rate of $0.4536/hour, leaving that host up for 24 hours costs $10.89 even if no events arrive.
+
+When several engineers and agents repeatedly inspect the same hot window, a server can also own the rows and keep RAM warm. Save this local test configuration as `lynxdb.yaml`.
+
+```yaml
+listen: 127.0.0.1:3100
+data_dir: ./audit-demo
+storage:
+  mode: local
+ingest:
+  durability: local_wal
+query:
+  max_concurrent: 4
+  max_memory: 512mb
+  max_total_memory: 2gb
+  timeout: 30s
+```
+
+Start `lynxdb server --config lynxdb.yaml`. In another shell run `lynxdb ingest auth.ndjson --index main` once. The original query now runs without `--file` or `--lake`. Before repeating it, an agent can discover which table it is about to query.
+
+```ppl
+source=system.tables
+| where name = "main"
+| fields name, total_rows, storage_mode
+```
+
+```sql
+SELECT name, total_rows, storage_mode
+FROM system.tables
+WHERE name = 'main'
+```
+
+On a fresh demo, expect four rows in the local table. A different count warrants checking the input before comparing results.
+
+## Give an agent a schema check
+
+An agent that infers types from a few messages may quote a numeric HTTP status or group by a field the shipper never sent. Ask the server for the stored types before constructing a predicate. Run this after the first part has flushed.
+
+```ppl
+source=system.columns
+| where table = "main"
+| fields name, type, in_sort_key
+| sort name
+```
+
+```sql
+SELECT name, type, in_sort_key
+FROM system.columns WHERE table = 'main'
+ORDER BY name
+```
+
+```console
+┌─────────────┬──────────┬───────────┐
+│ in_sort_key │ name     │ type      │
+├─────────────┼──────────┼───────────┤
+│ true        │ _time    │ timestamp │
+│ false       │ message  │ string    │
+│ false       │ service  │ string    │
+│ false       │ status   │ int       │
+│ false       │ trace_id │ string    │
+└─────────────┴──────────┴───────────┘
+(5 rows)
+```
+
+Both dialects printed that schema for the four local rows. The agent can now use a numeric comparison on `status` and bound the scan by `_time`, the leading key. There is a trap in the sample. We supplied no timestamps. The server assigned ingest times, so filtering for the date of the original incident would silently miss the replayed events. Preserve the event timestamp when importing an archive.
+
+The server limits above apply to admitted queries and retained job results. A memory-limit failure calls for a smaller window or fewer groups. An admission refusal calls for backing off. Retrying both immediately can turn a single agent's investigation into a queue of identical expensive requests.
+
+For a hot working set larger than local disk, [the storage modes](https://lynxdb.org/blog/s3-storage/) change which bytes have to survive on the host. For a query that remains expensive on a warm server, [inspect the blocks it reads](https://lynxdb.org/blog/query-speed/) before adding another machine.
+
+
+---
+
+Source: https://lynxdb.org/blog/s3-storage/
+
+# Five S3 reads for a trace, zero on the second pass
+
+LynxDB team · 25 December 2026 · 10 min read
+
+A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
+
+A payment fails. The incident responder has a trace ID and needs the events on either side of the failure. Keeping every day of telemetry on local disks buys a fast first lookup at the cost of provisioning for the entire retention period. Moving yesterday's logs to S3 changes two things. The first lookup can pay several network round trips. And when a shipper reconnects, its oldest events belong to a day the server has already moved.
+
+We tested those two cases on one [LynxDB](https://lynxdb.org) server. The first query eliminated 64 of 65 blocks before scanning. The late write touched just one of the two cold parts for its day. Both decisions depend on the boundaries the writer records when it seals a file.
+
+![S3 and hybrid paths from the write-ahead log to cached and remote parts](https://lynxdb.org/blog/s3-storage/flow.svg)
+*The write path determines how long the host must keep its disk. Once a part lives on S3, both modes can serve its ranges from the same cache.*
+
+## What survives loss of a host
+
+A part is an immutable file of sorted rows in LynxDB's LXPT format. A manifest identifies the parts a reader should see. Uploading a part and publishing it are separate operations. Between accepting a batch and committing the parts that contain it, the writer needs a way to replay the batch.
+
+We sent the same million OpenTelemetry events in eight concurrent NDJSON streams, 333.12 MB on the wire. The December 25 run used an m7gd.2xlarge in eu-north-1b with eight Graviton3 vCPUs, NEON, 32 GiB of RAM, 442 GiB of XFS instance-store NVMe and an S3 gateway endpoint. The baseline was build 26.12.4.43+78.g0d26260, Go 1.27.5 with SIMD enabled. Sizes transferred are decimal, memory limits are binary. The experiment also included a patched build for tiering diagnostics.
+
+| Storage and acknowledgement | Elapsed | Rows/s | MB/s |
+| --- | ---: | ---: | ---: |
+| `s3_primary`, S3 WAL | 3.164 s | 316,071 | 105.29 |
+| `hybrid`, local WAL | 0.357 s | 2,802,237 | 933.49 |
+
+The second row measures a burst into a local write-ahead log (WAL). The clock stopped before the background copy. Losing the instance store at that point can lose acknowledged hot data. A process restart with the disk intact can replay the local WAL. A team that must recover after losing the disk needs to account for that distinction before using the faster number.
+
+With `s3_durable`, batches from multiple indexes can share an S3 WAL object. For S3 Standard the default group closes at 4 MiB of uncompressed input or after 250 ms. A batch can carry the group past the size threshold. The timer limits time spent gathering a group, and the upload still has to finish. At low traffic a small request can spend most of its latency waiting for the timer.
+
+Our burst produced 52 WAL PUTs with 3.60x Zstd compression. Once the committed sequence watermark covered the last record in each segment, the server deleted all 52. Compaction left five parts. The run recorded 9.29x compression for the stored data. The WAL and the columnar files encode different representations, so sizing the transient backlog from the final compression ratio would underestimate it.
+
+## What fences a paused writer
+
+Suppose writer A has published manifest 41. It prepares 42 and pauses long enough for a replacement to start. An advisory object at `_catalog/lease.json` lets the replacement detect a live writer. The defaults are a 30 second expiry and a refresh every 10 seconds. An expired lease tells B it can try to take over. It says nothing about whether A will wake up.
+
+The engine's fault test stalls A immediately before its conditional PUT. B opens the manifest at 41, increments the writer epoch and creates 42 with no changes to the part set. It then commits sequences 43 through 50. When A resumes, its PUT for 42 carries `If-None-Match: *`. The key exists. A reads the winner, sees the newer epoch and returns `ErrFenced`. None of B's records is overwritten.
+
+There is a second reason to read the winner. If a PUT succeeded and its response was lost, retrying against the same key also finds an existing object. A commit nonce identifies a replay of the writer's own successful operation. Treating every conditional failure as a takeover would stop a healthy writer after an ambiguous timeout.
+
+At boot the server reconstructs the live set from manifest metadata and installs lazy handles for remote parts. A clean restart in the test reached readiness in 1.1 to 1.5 seconds with **zero GETs against part files**. Catalog and manifest reads still count toward startup, and an unclean shutdown can add WAL replay. Readiness tells you little about the first lookup.
+
+## Put the WAL and parts on S3
+
+For a private test host, pick an unused bucket name, grant the instance role bucket listing plus object read, write and delete access under the test prefixes, and give the server a writable NVMe directory. This example binds to loopback. The measured server also required an API key.
+
+```shell
+export AWS_REGION=eu-north-1
+export LYNXDB_STORAGE_S3_BUCKET=replace-with-your-unique-test-bucket
+export LYNXDB_INGEST_WAL_S3_BUCKET="$LYNXDB_STORAGE_S3_BUCKET"
+aws s3 mb "s3://$LYNXDB_STORAGE_S3_BUCKET" --region "$AWS_REGION"
+```
+
+Save the following as `lynxdb.yaml`. The two environment variables supply the bucket names. Set durability explicitly since the default is `memory`.
+
+```yaml
+listen: 127.0.0.1:3100
+data_dir: /nvme/lynxdb/primary
+storage:
+  mode: s3_primary
+  s3:
+    region: eu-north-1
+    prefix: primary/
+  cache:
+    ram_bytes: 1gb
+    disk_bytes: 8gb
+    direct_io: true
+    write_through: true
+ingest:
+  durability: s3_durable
+  wal:
+    s3_region: eu-north-1
+    s3_prefix: primary-wal/
+query:
+  result_cache_bytes: 0
+```
+
+Start the server with `lynxdb server --config lynxdb.yaml`. In another shell, create a small input to check routing. The two rows let you test the lookup independently of the benchmark corpus.
+
+```shell
+cat > events.ndjson <<'END'
+{"trace_id":"e882ef17265343e8a61b8e3f7d21d172","service":"gateway","status":502}
+{"trace_id":"f3e840a213ec43a3bf3dd7b633ca1122","service":"gateway","status":200}
+END
+lynxdb ingest events.ndjson --index otel_s3
+```
+
+Pass the selected expression to `lynxdb query` for PPL or `lynxdb sql` for SQL. To check the input before ingest, use `lynxdb query --file events.ndjson` or `lynxdb sql --file events.ndjson` and change the source to `main`.
+
+```ppl
+source=otel_s3
+| where trace_id = "e882ef17265343e8a61b8e3f7d21d172"
+| fields trace_id, service, status
+```
+
+```sql
+SELECT trace_id, service, status
+FROM otel_s3
+WHERE trace_id = 'e882ef17265343e8a61b8e3f7d21d172'
+```
+
+## Where five requests go
+
+The block filter can rule out a trace ID cheaply. Reading the surviving block still requires locating its columns, checking the candidate rows and obtaining the requested values. A count of blocks cannot predict the count of requests. Multiple ranges can belong to one block, and one GET can cover ranges from several blocks in the same object.
+
+The reader first checks an L1 slab cache in RAM and an L2 cache on NVMe. The latter uses 64 MiB segments by default. On Linux, direct I/O keeps the kernel from holding another copy of that working set in its page cache. Filesystems that reject `O_DIRECT` with `EINVAL` can fall back to buffered I/O. Flushes and merges can populate the caches as they upload, so even the first query after ingest can hit.
+
+On a miss, concurrent readers can share an outstanding fetch. For distinct ranges the coalescer will bridge gaps of up to 128 KiB for metadata or 256 KiB for column data, with an 8 MiB default cap on a combined range. Two 32 KiB chunks separated by 96 KiB can arrive in one 160 KiB response. That saves a request at the price of transferring 2.5 times the useful data. Check both byte and request counters when changing the gap.
+
+We added 2,000 OTLP log records to the million NDJSON rows. Each warm series below has 15 observations, in milliseconds, with result caching disabled. The cold column is **one observation after clearing the data caches**. With 15 samples p99 says little beyond the slowest observed run.
+
+| Query | After write, p50 / p95 / p99 | Cold ms | GETs and bytes | Warm again, p50 / p95 / p99 |
+| --- | --- | ---: | --- | --- |
+| SQL trace ID | 0.84 / 1.01 / 1.03 | 123.85 | 5, 367.8 KB | 0.84 / 1.00 / 1.01 |
+| PPL two substring matches | 1.49 / 1.57 / 1.58 | 398.85 | 35, 2.29 MB | 1.50 / 1.59 / 1.61 |
+| SQL group by | 2.04 / 2.23 / 2.25 | 289.22 | 75, 20.55 MB | 1.99 / 3.02 / 4.77 |
+
+Both warm columns recorded zero S3 GETs. The substring query read about a ninth as many bytes as the group by and took longer cold. A single cold sample cannot isolate the cause. In particular, range requests can overlap in time, while a second set of reads may depend on the result of the first.
+
+To distinguish a cache hit from a query that pruned all the data, inspect finished queries on the server.
+
+```ppl
+source=system.query_log
+| where event_type = "finish"
+| sort -_time
+| head 8
+| fields query_id, duration_ms, blocks_scanned, blocks_pruned, s3_gets, s3_bytes
+```
+
+```sql
+SELECT query_id, duration_ms, blocks_scanned, blocks_pruned, s3_gets, s3_bytes
+FROM system.query_log
+WHERE event_type = 'finish'
+ORDER BY _time DESC LIMIT 8
+```
+
+Then check which cache served the reads.
+
+```ppl
+source=system.caches
+| fields tier, entries, used_bytes, limit_bytes, hits, misses, hit_ratio, singleflight_shared
+```
+
+```sql
+SELECT tier, entries, used_bytes, limit_bytes, hits, misses,
+       hit_ratio, singleflight_shared
+FROM system.caches
+```
+
+```console
+┌─────────┬───────────┬───────┬─────────────┬────────┬─────────────────────┬──────────────┬────────────┐
+│ entries │ hit_ratio │ hits  │ limit_bytes │ misses │ singleflight_shared │ tier         │ used_bytes │
+├─────────┼───────────┼───────┼─────────────┼────────┼─────────────────────┼──────────────┼────────────┤
+│     349 │         0 │     0 │      8.0 GB │    476 │                   0 │ nvme_l2      │    66.5 MB │
+│       0 │         0 │     0 │         0 B │      0 │                   0 │ query_result │        0 B │
+│     349 │    0.9157 │ 8,006 │      1.0 GB │    737 │                  85 │ ram_l1       │   256.0 MB │
+└─────────┴───────────┴───────┴─────────────┴────────┴─────────────────────┴──────────────┴────────────┘
+```
+
+This AWS snapshot has 349 entries in each data cache and **zero L2 hits**. All 8,006 hits landed in RAM. The trace number measures a working set that fits in L1. To size the NVMe tier for a longer investigation, repeat with a working set larger than RAM and watch for L2 hits as well as a drop in remote bytes.
+
+## Offload yesterday and admit late events
+
+For the hybrid experiment, stop the first server, unset `LYNXDB_INGEST_WAL_S3_BUCKET` and keep the storage bucket variable. Use a separate data directory and prefix. These short intervals force movement in a test. They would generate unnecessary writes for a fleet that regularly delivers logs hours late.
+
+```yaml
+listen: 127.0.0.1:3100
+data_dir: /nvme/lynxdb/hybrid
+storage:
+  mode: hybrid
+  partition: 24h
+  hot_max_bytes: 40mb
+  move_factor: 0.2
+  cold_recompact_ratio: 0.01
+  cold_recompact_max_deltas: 2
+  cold_recompact_after: 5s
+  s3:
+    region: eu-north-1
+    prefix: hybrid/
+    cold_after: 3s
+  cache:
+    ram_bytes: 1gb
+    disk_bytes: 8gb
+ingest:
+  durability: local_wal
+query:
+  result_cache_bytes: 0
+```
+
+Start with `lynxdb server --config hybrid.yaml` after saving this second file. Ingest a file spanning several previous UTC days with `lynxdb ingest history.ndjson --index otel_hybrid`. Include an ISO timestamp in `_time` on each row. Once the parts move, send another file with timestamps confined to the first few minutes of the earliest day.
+
+With 20% headroom the 40 MiB hot budget starts applying pressure at 32 MiB. Closed partitions also qualify by age. The mover streams a part to S3, publishes the change in location and retires the local copy. Four closed days moved 54.05 MB in 0.905 seconds in our run. The current day stayed on NVMe.
+
+Late events form new sorted runs alongside the cold base. By default the planner considers a rewrite after delta rows exceed one eighth of the base, after more than eight delta runs, or after 24 quiet hours. The test lowered all three thresholds. The largest eligible cold run by row count is the base. The planner computes the outer bounds of the remaining runs and finds the contiguous region of the base they touch, using sort keys and time bounds already in memory. Planning this range requires no S3 GETs.
+
+Three cases matter when estimating rewrite cost.
+
+- A delta wholly in a gap can become its own part if large enough. A small one can merge with a neighbor.
+- A selected range covering at most 75% of the base parts can be rewritten alone. The threshold counts parts, so a single large file can still dominate bytes.
+- A wider selection or missing key bounds sends the job to a full merge. Two small batches at opposite ends of a day can span every part between them.
+
+```ppl
+source=system.part_log
+| where event_type = "tier_move" or event_type = "cold_recompact"
+| sort _time
+| fields event_type, partition, part_id, merged_from, rows, bytes_on_disk, duration_ms
+```
+
+```sql
+SELECT event_type, partition, part_id, merged_from, rows, bytes_on_disk, duration_ms
+FROM system.part_log
+WHERE event_type IN ('tier_move', 'cold_recompact')
+ORDER BY _time
+```
+
+In the patched run, the December 21 merge recorded 197 ms and 134,970 output rows in 5.0 MB. Its two inputs were a cold part and a delta. A second cold part, 130,530 rows in 4.8 MB, retained its identity. Comparing part IDs in `system.parts` before and after the write gives an independent check on the amount of history rewritten.
+
+## Price a raw TiB
+
+The trade-off extends to the bill. At the run's $0.4536 per instance-hour and a sustained 100.4 MiB/s, one raw TiB would use about 2.90 instance-hours ($1.32). The model adds 170,500 WAL PUTs and 872,000 flush, merge and manifest PUTs at $0.005 per thousand ($5.21). That gives **$6.53 per raw TiB** before retention, reads and idle time. It extrapolates a short burst. Changing the batch size or the spread of late events changes the PUT count.
+
+At the measured 9.29x compression, one raw TiB occupies about 110.2 GiB. At the run’s $0.023 per GiB-month that adds $2.54 each month for the compressed parts alone. These estimates assume a same-region gateway endpoint. Keeping a server up between bursts incurs additional compute time.
+
+If the shipper already produces immutable Parquet, you can [route creation events to SQS](https://lynxdb.org/blog/lake-indexing/#connect-s3-to-sqs) and leave the files in place. [The next article](https://lynxdb.org/blog/lake-indexing/) measures that path from SQS receipt through manifest publication.
+
+
+---
+
+Source: https://lynxdb.org/blog/query-speed/
+
+# What lets a trace lookup skip 64 of 65 blocks?
+
+LynxDB team · 25 December 2026 · 9 min read
+
+One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
+
+A fraud investigator has a trace ID from a payment dispute. Last month's application logs contain the same ID in a structured field, but an older gateway wrote it somewhere in a message. The two searches may find the same request. The reader has much stronger evidence for ruling out rows in the first case.
+
+On December 25 we searched 1,002,000 OpenTelemetry events on a server backed by S3. A trace equality predicate left one of 65 blocks to check. The query log recorded one row read. The reader could exclude the other 64 blocks before opening their data pages.
+
+![A trace lookup prunes 64 blocks and verifies one candidate. Five cold GETs fall to zero on a warm repeat.](https://lynxdb.org/blog/query-speed/flow.svg)
+*Each cell represents one block. The highlighted position is illustrative. The counts come from the server.*
+
+## What a negative probe proves
+
+An immutable part carries the time interval of each block. A query confined to ten minutes can discard any disjoint interval. A sort key beginning with service can then exclude entire ranges of services by binary search over the first key of each block. The preceding block can still end in the requested service, so the reader keeps it at the boundary.
+
+Suppose the remaining blocks contain a week of the same service. A long hexadecimal trace ID is one token. A block containing that exact ID must contain its folded token. The writer has already extracted runs of letters and digits, folded them and hashed them. The reader can probe for the one hash before it reads the strings.
+
+The high bits of the hash select a cell in a filter. Inside the cell an Elias-Fano encoding stores sorted fingerprints. It packs the low bits at a fixed width and represents the ordered high bits by positions of set bits. A negative probe rules out that token. A positive probe can mean two hashes reduced to the same fingerprint. An overfull cell conservatively admits every probe.
+
+Large text columns can have dedicated filters. Smaller columns can share one. A positive in the shared filter might be a hit in an unrelated field. Even a dedicated filter gives no row number. Consecutive blocks put corresponding filter data in stripes so the reader can test a word across blocks with nearby reads.
+
+The executor must also respect the Boolean expression. If a query requires both a trace ID and an error, proving the ID absent suffices. If it accepts either one, that same negative probe leaves every error in contention.
+
+## Why a substring can pass the filter and fail the match
+
+Create a five-row audit file. One row is a deliberate near miss.
+
+```shell
+cat > audit.ndjson <<'END'
+{"service":"vault","message":"token denied for key 413"}
+{"service":"iam","message":"denied: root login"}
+{"service":"vault","message":"deni nied"}
+{"service":"vault","message":"token denied for key 482"}
+{"service":"iam","message":"permission granted"}
+END
+```
+
+Pass the selected query as one argument to `lynxdb query --file audit.ndjson -F table` or `lynxdb sql --file audit.ndjson -F table`. Use a quoted here-document or a file to keep shell quoting out of the expression.
+
+```ppl
+source=main
+| where message like "%denied%"
+| stats count() as attempts by service
+| sort -attempts
+```
+
+```sql
+SELECT service, count(*) AS attempts
+FROM main
+WHERE message LIKE '%denied%'
+GROUP BY service
+ORDER BY attempts DESC
+```
+
+```console
+┌──────────┬─────────┐
+│ attempts │ service │
+├──────────┼─────────┤
+│        2 │ vault   │
+│        1 │ iam     │
+└──────────┴─────────┘
+(2 rows)
+```
+
+Both dialects returned these two rows on development build `0d26260e` with the fixture supplied on standard input. This checks the predicate. To examine stored block behavior, use the server below with a larger input.
+
+A match can sit inside a longer token, so checking the whole word would be unsafe. For the six ASCII bytes of `denied` the sliding windows of four folded bytes are `deni`, `enie` and `nied`. The words `deni nied` supply only the first and last. Even if another row supplies `enie`, the block still needs an exact test. Try replacing that message with `deni enie nied`. Every window is present in the same row and the answer stays at two vault attempts.
+
+The 4-gram filter targets a false positive rate of 1 in 128 per fingerprint probe. Multiplying three independent probabilities would badly misprice this search. The windows overlap and real logs repeat common fragments. A mandatory literal under four folded bytes supplies no full window. At the other extreme a column of random identifiers can exceed 32,768 distinct 4-grams per block. The writer then falls back to a 256-bit character mask. A mask containing the entire hexadecimal alphabet has little power to reject a random hexadecimal fragment.
+
+## From a word to a page
+
+A block can also store exact inverted lists for selected words. In a flat text column the list identifies rows. In a dictionary column it identifies entries. If 12,000 rows repeat eight strings, testing those eight strings once and matching their integer codes can replace thousands of repeated string comparisons.
+
+A singleton ID fits in the directory. For longer lists the writer compares a bitmap, runs of consecutive IDs and an Elias-Fano list. Larger indexes split postings into independently compressed sections ordered by frequency. A lookup can read the word directory and only the section it needs. An unlisted word can still occur below the inclusion threshold.
+
+An exact word list can settle a whole-word predicate. A phrase requires order and adjacency, so intersecting two lists usually gives candidates. The reader locates the text pages for those candidates and verifies the remaining condition against their values. For dictionary pages it can map matching entries to a row mask with SIMD operations on codes, then intersect that mask with the presence bitmap. The final projection needs values only for surviving rows. A faster SIMD kernel helps inside an opened block. It cannot remove a round trip for a page the reader decides to fetch.
+
+## Measure bytes and requests separately
+
+Save this as `lynxdb.yaml` for a local experiment. The sort key applies to newly created indexes. The memory limits below bound one query and all running queries respectively.
+
+```yaml
+listen: 127.0.0.1:3100
+data_dir: ./audit-store
+storage:
+  mode: local
+  sort_key: [service]
+query:
+  result_cache_bytes: 0
+  max_memory: 512mb
+  max_total_memory: 2gb
+```
+
+Start `lynxdb server --config lynxdb.yaml` and run `lynxdb ingest audit.ndjson --index main` from another terminal. Repeat the query without `--file`. Check the query log after it flushes. Five rows fit in one block. For a useful comparison ingest a day of real logs, wait for the parts to merge and compare a rare ID, a common substring and a group by service.
+
+```ppl
+source=system.query_log
+| where event_type = "finish"
+| sort -_time
+| head 8
+| fields query_id, blocks_pruned, blocks_scanned, rows_read, s3_gets, s3_bytes
+```
+
+```sql
+SELECT query_id, blocks_pruned, blocks_scanned, rows_read, s3_gets, s3_bytes
+FROM system.query_log
+WHERE event_type = 'finish'
+ORDER BY _time DESC LIMIT 8
+```
+
+Local parts need no S3 calls. For remote parts use the [S3 primary configuration](https://lynxdb.org/blog/s3-storage/). For existing Parquet, [connect S3 to SQS](https://lynxdb.org/blog/lake-indexing/#connect-s3-to-sqs) and compare the same expression with and without the sidecars. Set `LAKE`, `INDEX` and `PPL` to the source prefix, index prefix and the first PPL expression, which counts denied attempts. For SQL, replace `lynxdb query` with `lynxdb sql` and pass the SQL expression in `"$SQL"`. The source must have the same columns.
+
+```shell
+lynxdb query --lake "$LAKE" --region eu-north-1 --analyze \
+  --index-prefix "$INDEX" "$PPL"
+lynxdb query --lake "$LAKE" --region eu-north-1 --analyze \
+  --no-sidecar "$PPL"
+```
+
+The following measurements are for managed S3 parts. The December run used an m7gd.2xlarge in eu-north-1 with eight Graviton3 vCPUs, NEON, 32 GiB RAM, 1 GiB L1, 8 GiB NVMe L2 and the query result cache off. The baseline was `0d26260e`, Go 1.27.5. Each cold result is one observation after clearing caches. The warm percentiles are from 15 repetitions after refilling them.
+
+| Predicate | Blocks scanned | Cold GETs | Cold bytes | Cold ms | Warm p50 / p95 / p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Trace equality | 1 | 5 | 367.8 KB | 123.85 | 0.84 / 1.00 / 1.01 |
+| Two substring needles | 2 | 35 | 2.29 MB | 398.85 | 1.50 / 1.59 / 1.61 |
+| Group by | 65 | 75 | 20.55 MB | 289.22 | 1.99 / 3.02 / 4.77 |
+
+All three warm runs used zero GETs. The cold group by moved nine times as many bytes as the substring search and finished sooner. Independent reads can overlap. A reader that needs a directory before it knows which postings to fetch can spend two network round trips on very few bytes. The counters alone cannot tell us which dependency determined this particular cold time.
+
+## Saving bytes without saving requests
+
+On two ClickBench files (two million rows, 105 columns, 297.41 MB of Snappy Parquet), we filtered `SearchPhrase` and grouped by region. To repeat the test, use this expression with the lake commands above and a prefix containing `hits_0` and `hits_1`. If your exporter wrote unannotated binary fields, use `--binary-as-string` consistently for indexing and querying.
+
+```ppl
+source=main
+| where like(SearchPhrase, "%cuda 7269%")
+| stats count() as hits, avg(ResolutionWidth) as avg_w by RegionID
+| sort -hits
+```
+
+```sql
+SELECT RegionID, count(*) AS hits, avg(ResolutionWidth) AS avg_w
+FROM main WHERE SearchPhrase LIKE '%cuda 7269%'
+GROUP BY RegionID ORDER BY hits DESC
+```
+
+These CLI measurements used the same Graviton host, seven iterations per condition. The local index lived on NVMe. The warm column used a persistent `--cache-dir`.
+
+| Path | Cold Parquet GETs | Parquet MB | Cold sidecar GETs | Cold p50 / p95 ms | Warm p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Raw Parquet | 3 | 3.04 | 0 | 587.91 / 645.56 | 626.80 / 641.36 |
+| S3 sidecar | 3 | 1.34 | 6 | 482.66 / 495.71 | 271.84 / 302.90 |
+| Local sidecar | 3 | 1.34 | 0 | 216.92 / 236.88 | 276.36 / 305.67 |
+
+Both indexes cut Parquet traffic by 56% while leaving the number of Parquet requests unchanged. The cold S3 path also fetched six sidecar ranges. The 266 ms difference between the two indexed medians largely disappeared on the warm run. For a scheduled job, test whether the next process actually inherits that cache directory before using the warm figure in a capacity estimate.
+
+## When the footer answers an aggregate
+
+Consider sorted rows for one service with user IDs `a, a, b` in the first block and `b, c, c` in the second. With the key `[service, user]`, each block records two distinct runs at depth two in `KeyRuns`. The second block shares both leading key fields with the previous block at the boundary. Its `KeyShared` is two. The exact user count is 2 + 2 - 1 = 3. If another independently sorted part can contain user a again, the boundary correction alone is insufficient.
+
+Time grouping has a different shortcut. `TimeCounts` records UTC bucket counts at day, hour or minute resolution where available. A compatible aggregation can add whole buckets directly. A request starting at 12:00:17 cannot take all of the 12:00 minute on faith. A filter on a message also invalidates a plain time count unless the engine can establish which whole buckets qualify.
+
+The effect of order shows up in [November's JSONBench measurements](https://lynxdb.org/blog/lynxdb-on-jsonbench/). These were local disk tests on a different machine, an AWS m6i.8xlarge with 32 vCPUs, 128 GB RAM and gp3 storage. The input was one billion Bluesky documents, 482.1 GB of JSON. The driver restarted the server and dropped the page cache before each query. Cold is the first execution, hot the faster of the next two. Times sum five queries.
+
+| November 2026 run | Disk GB | Cold s | Hot s |
+| --- | ---: | ---: | ---: |
+| LynxDB, sorted, Nov 20 | 92.7 | 0.48 | 0.18 |
+| ClickHouse 26.11.1, published Nov 16 | 195.8 | 9.24 | 6.87 |
+| LynxDB, daily partitions without a key, Nov 25 | 107.8 | 34.95 | 10.19 |
+
+The sorted entry used one 366-day partition and ordered by kind, operation, collection and account, then time. A November 24 rerun of ClickHouse 26.12.1 took 5.32 s cold and 3.91 s hot. Row counts differed slightly across engines. The November 25 comparison against 26.12.1 found small answer differences in two queries. The [benchmark site](https://benchmark.lynxdb.org/) tracks results separately from this historical snapshot.
+
+In the November 25 measurement run on `657aa79f`, the sorted version of the exact distinct-account query opened 14 of 61,246 blocks and peaked at 190 MiB. The daily unkeyed version read 11.8 GB and peaked at 14.5 GiB. Even keeping the key and switching to daily partitions raised the hot time for that query from 0.053 s to 1.05 s. Each day could contain the same accounts.
+
+For an incident archive, choose the key against the questions that recur across shifts. A service-first key buys little for a global hunt across unknown services. Test that hunt separately, including the first cold read. It is often the query that matters most when the alarm rings.
+
+
+---
+
+Source: https://lynxdb.org/blog/lake-indexing/
+
+# When can a Parquet indexer delete an SQS message?
+
+LynxDB team · 25 December 2026 · 9 min read
+
+We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
+
+An investigator looking for a failed transaction needs the original log body, even if nobody has searched that month's archive since it landed. Copying every Parquet row into a second database buys a faster search at the price of another ingest pipeline and another retention policy. We kept the original S3 objects and gave the indexer permission to write only under a separate prefix.
+
+That leaves two writes to coordinate. A worker can finish a search index for one object while every reader still sees yesterday's list of indexes. In that interval, deleting the queue message removes the easiest way to recover after a crash.
+
+![S3 sends a creation event to SQS. Workers write independent sidecars, then one flusher publishes their manifest before deleting messages.](https://lynxdb.org/blog/lake-indexing/flow.svg)
+*The default acknowledgement point is the successful update of CURRENT. Several workers can share one update.*
+
+## One index per object revision
+
+Take a producer that closes a file every few seconds. S3 delivers an object-created event. LynxDB decodes the bucket and key, checks the configured source prefix and resolves the size and ETag. If the event already supplies both, the worker can avoid a metadata request. The key alone would be unsafe. A compactor can replace the object between notification and consumption.
+
+The worker starts at the end of the file. It reads up to 128 KiB to find the Parquet footer and uses the schema and column offsets there to plan the forward read. The validation build retains those bytes. If the whole object fits, the decoder already has its input. On a larger file, read-ahead stops where the saved tail begins. Every ranged read carries an `If-Match` condition on the source ETag.
+
+The decoder splits each row group into virtual blocks with a target of 16,384 rows. A block never crosses a row group. As pages pass through memory, the builder records byte ranges in `PageDir`, including for files where the producer omitted an offset index. It can later identify the pages that overlap a surviving block without storing a second copy of the log body.
+
+The resulting `.lxidx` file starts with a 64-byte `LXIX` v1 header. Filter groups, word directories and posting lists precede a metadata region called the hotcache. A 32-byte trailer locates that region. A reader can fetch the block directory and exact counts first, then decide which other regions to read. Set `puffin: true` to package the payload as a `lynxdb-lxidx-v1` blob in an Apache Iceberg Puffin file with `PFA1` magic. Writing that object alone does not commit an Iceberg snapshot.
+
+On 2,000 files containing four million rows, sidecars averaged 2,648 bytes. That works out to **5.30 MB of sidecars for 235 MB of compressed Parquet, or 2.25%**, excluding manifests. The writer's default limit is 5.5% per file. When space runs out it drops staged word indexes first, then optional filter groups, then value and time counts. If even the minimum layout exceeds the limit, the build fails. A small sidecar can therefore mean more work at query time.
+
+## Two different reasons for an HTTP 412
+
+A failed conditional read means the source changed. In a test we overwrote a 150.4 MB object 450 ms into indexing. The next range request failed with 412. The worker fetched fresh metadata and indexed the replacement. Without the condition, offsets derived from one revision could point into compressed pages from another.
+
+A failed conditional **write** can mean another worker already did the work. The sidecar key includes a hash of the canonical source URI, the size and a sanitized ETag. The first four hexadecimal digits of the hash distribute keys across 65,536 possible directories. A create with `If-None-Match: *` wins once per key. A second worker can use the existing sidecar after a 412.
+
+Publication proceeds separately. The flusher merges pending entries into an immutable, Zstd-compressed `LXSM` v1 snapshot. It then updates `v1/_lxidx_manifest/CURRENT` to point to the new snapshot, conditional on the previous pointer's ETag. If another publisher advanced the pointer, the loser reloads the winning snapshot, merges its pending changes and retries. This compare-and-swap prevents two disjoint batches from silently replacing each other.
+
+Until readers see a matching manifest entry, they can scan the source Parquet directly. During one overwrite, the query reported a missing sidecar and returned the replacement rows before EventBridge caught up 1.2 seconds later. **Queue lag changes the amount of work a reader does.** A query that lists the source can still find the new file.
+
+## Kill the process between writes
+
+We sent 40 messages, waited for sidecars to land and killed the process before publication. We repeated the test with each acknowledgement setting on the validation build.
+
+| Acknowledgement | State after the kill | Recovery |
+| --- | --- | --- |
+| `manifest` | 40 receipts held | SQS redelivered all 40. Conditional writes recorded 40 races. The new manifest contained 40 entries. |
+| `sidecar` | Receipts deleted, 40 unlisted objects | A backfill found the existing objects and published 40 entries at epoch 1 with zero source Parquet GETs. |
+
+Early acknowledgement shifts work to reconciliation. The patched backfill probes deterministic keys and reads sidecar trailers to recover metadata. Schedule that pass if you choose `sidecar`. With Kafka the worker commits only contiguous completed offsets per partition. Finishing offset 102 cannot advance the committed position past an unfinished 101.
+
+A worker can also outlive its initial SQS visibility lease. One five-file envelope covered 752 MB and took 50.79 seconds to process on a single worker. A heartbeat every two seconds extended a seven-second lease with `ChangeMessageVisibility`. We saw zero redeliveries. Expiry is still possible during a network failure, so the conditional writes matter even when heartbeats are enabled.
+
+## Connect S3 to SQS
+
+Use a fresh bucket you own in `eu-north-1` and fresh Standard queues in the same account. Set `BUCKET` to the bucket name first. These commands use the AWS CLI and `jq`. Both the bucket notification command and the queue policy command replace existing settings. Merge with the current configuration if you reuse resources.
+
+```shell
+export AWS_REGION=eu-north-1
+: "${BUCKET:?Set BUCKET to your test bucket name}"
+export BUCKET
+account=$(aws sts get-caller-identity --query Account --output text)
+base="arn:aws:sqs:${AWS_REGION}:$account"
+aws sqs create-queue --queue-name otel-failed
+attrs=$(jq -nc --arg target "${base}:otel-failed" '{
+  VisibilityTimeout:"60",
+  RedrivePolicy:({deadLetterTargetArn:$target,maxReceiveCount:"3"}|tojson)
+}')
+QUEUE_URL=$(aws sqs create-queue --queue-name otel-created \
+  --attributes "$attrs" --query QueueUrl --output text)
+export QUEUE_URL
+
+policy=$(jq -nc --arg q "${base}:otel-created" --arg acct "$account" \
+  --arg b "arn:aws:s3:::$BUCKET" '{
+  Version:"2012-10-17", Statement:[{
+    Effect:"Allow", Principal:{Service:"s3.amazonaws.com"},
+    Action:"sqs:SendMessage", Resource:$q,
+    Condition:{ArnEquals:{"aws:SourceArn":$b},
+               StringEquals:{"aws:SourceAccount":$acct}}
+  }]
+}')
+aws sqs set-queue-attributes --queue-url "$QUEUE_URL" \
+  --attributes "$(jq -nc --arg p "$policy" '{Policy:$p}')"
+```
+
+Once the policy has propagated, route only new Parquet objects from the source directory. Restricting the prefix keeps sidecar writes out of the queue.
+
+```shell
+notification=$(jq -nc --arg q "${base}:otel-created" '{
+  QueueConfigurations:[{
+    QueueArn:$q, Events:["s3:ObjectCreated:*"],
+    Filter:{Key:{FilterRules:[
+      {Name:"prefix",Value:"otel/logs/"},
+      {Name:"suffix",Value:".parquet"}
+    ]}}
+  }]
+}')
+aws s3api put-bucket-notification-configuration --bucket "$BUCKET" \
+  --notification-configuration "$notification"
+```
+
+Give the server role `s3:ListBucket` for the relevant prefixes, `s3:GetObject` for source and index objects, and `s3:PutObject` only under `indexes/otel/`. On the input queue grant `sqs:ReceiveMessage`, `sqs:DeleteMessage`, `sqs:ChangeMessageVisibility` and `sqs:GetQueueAttributes`. The queue's redrive policy handles transfers to the dead-letter queue.
+
+Save this as `lynxdb.yaml` on the worker host. Pass the exported variables to the server process. The listener is local to the host.
+
+```yaml
+listen: 127.0.0.1:3100
+data_dir: ./lake-worker
+lake:
+  max_total_memory: 4gb
+  indexers:
+    - name: otel
+      enabled: true
+      queue:
+        type: sqs
+        sqs:
+          queue_url: "${QUEUE_URL}"
+          region: eu-north-1
+          format: aws_s3_notification
+          visibility_timeout: 60s
+          heartbeat_interval: 20s
+          max_delivery_attempts: 3
+      source:
+        bucket: "${BUCKET}"
+        prefix: otel/logs/
+        region: eu-north-1
+      sidecar_store:
+        type: s3
+        s3:
+          bucket: "${BUCKET}"
+          prefix: indexes/otel/
+          region: eu-north-1
+      options:
+        workers: 16
+        max_memory: 2gb
+        ack_mode: manifest
+        manifest_flush_every: 128
+        manifest_flush_interval: 5s
+```
+
+Start the worker with `lynxdb server --config lynxdb.yaml`. The validation build gives each of these 16 workers a budget of 128 MiB from the 2 GiB indexing pool. The pool accounts for indexing allocations. It does not cap total process RSS.
+
+Run a one-time pass in another shell with the same bucket and region. Notifications cover new writes, so this pass picks up objects that predate the rule. In a 100-file overlap test, the live consumer and backfill skipped 51 existing objects between them and published exactly 100 entries.
+
+```shell
+export LAKE="s3://$BUCKET/otel/logs/"
+export INDEX="s3://$BUCKET/indexes/otel/"
+lynxdb index-lake "$LAKE" --index-prefix "$INDEX" \
+  --region eu-north-1 --workers 8 --max-memory 2gb
+```
+
+## Check publication and search the archive
+
+Run the following on the server with `lynxdb query` or `lynxdb sql`. The table shows two rows projected from the benchmark capture after pausing both indexers. On the example server the indexer name is `otel`.
+
+```ppl
+source=system.lake_indexers
+| fields name, files_indexed, files_dlq, manifest_epoch
+| sort name
+```
+
+```sql
+SELECT name, files_indexed, files_dlq, manifest_epoch
+FROM system.lake_indexers ORDER BY name
+```
+
+```console
+┌───────────┬───────────────┬────────────────┬─────────────────────┐
+│ files_dlq │ files_indexed │ manifest_epoch │ name                │
+├───────────┼───────────────┼────────────────┼─────────────────────┤
+│         0 │         2,000 │             17 │ ceiling_patched_w16 │
+│         0 │         2,000 │              9 │ ceiling_patched_w32 │
+└───────────┴───────────────┴────────────────┴─────────────────────┘
+```
+
+If `files_dlq` increases, inspect the failed deliveries before replaying them. Three damaged Parquet files and two malformed envelopes reached the dead-letter queue after three attempts each. All ten healthy files in that batch finished.
+
+```ppl
+source=system.lake_indexer_errors
+| where action = "left_for_sqs_dlq"
+| fields ts, indexer, source_uri, attempts, error
+```
+
+```sql
+SELECT ts, indexer, source_uri, attempts, error
+FROM system.lake_indexer_errors
+WHERE action = 'left_for_sqs_dlq'
+```
+
+For the archive itself, pass the next query as the final argument to `lynxdb query` for PPL or `lynxdb sql` for SQL. Save the selected expression below as `incident.ppl` or `incident.sql` and run the matching command.
+
+```shell
+lynxdb query --lake "$LAKE" --index-prefix "$INDEX" \
+  --region eu-north-1 --cache-dir ./lake-cache --analyze "$(cat incident.ppl)"
+lynxdb sql --lake "$LAKE" --index-prefix "$INDEX" \
+  --region eu-north-1 --cache-dir ./lake-cache --analyze "$(cat incident.sql)"
+```
+
+The incident search matches two patterns in an OpenTelemetry log body. In both dialects each underscore matches any one character. For example, `deadlockAtxA99481` also matches the first pattern. Inspect the matching bodies before treating the count as evidence for one specific ID.
+
+```ppl
+source=main
+| where like(body, "%deadlock_tx_99481%")
+     or like(body, "%oom_killer_invoked_shard_42%")
+| stats count() by severity_text
+```
+
+```sql
+SELECT count(*) AS "count()", severity_text FROM main
+WHERE body LIKE '%deadlock_tx_99481%'
+   OR body LIKE '%oom_killer_invoked_shard_42%'
+GROUP BY severity_text
+```
+
+```console
+┌─────────┬───────────────┐
+│ count() │ severity_text │
+├─────────┼───────────────┤
+│       1 │ ERROR         │
+│       1 │ FATAL         │
+└─────────┴───────────────┘
+(2 rows)
+```
+
+On the 20-file, one-million-row OTel corpus (56.21 MB, half Snappy and half Zstd) on the Graviton host described below, the warm PPL run visited two Tier 1 blocks and issued zero remote GETs. A cold reader still needs the matching pages. The [serverless query walkthrough](https://lynxdb.org/blog/serverless-logs/) measures that difference.
+
+## The cost of the last acknowledgement
+
+We ran the burst in Stockholm on December 25, 2026 on one `m7gd.2xlarge` with eight Graviton3 vCPUs, 32 GiB RAM, XFS on local NVMe and an S3 gateway endpoint. Each of 2,000 `lynxdb_v1` messages described one Parquet file. Half used Zstd and half Snappy. The mean was 117.5 KB. These results compare development build `0d26260e` with the AWS validation branch, using Go 1.27.5 with NEON. Direct S3 notifications above use a different envelope.
+
+| Measurement | Baseline, 16 workers | Patched, 16 | Patched, 32 |
+| --- | ---: | ---: | ---: |
+| Flush threshold, entries | 128 | 128 | 256 |
+| Active drain | 23.114 s | 11.155 s | 5.515 s |
+| Files/s while draining | 86.53 | 179.29 | 362.62 |
+| Compressed MB/s | 10.17 | 21.07 | 42.61 |
+| Final manifest durable | 23.367 s | 15.295 s | 10.263 s |
+| Peak RSS | 411.6 MiB | 409.7 MiB | 596.8 MiB |
+| Source GETs | 4,000 | 2,000 | 2,000 |
+| Manifest snapshots | 88 | 17 | 9 |
+| SQS delete calls | 2,000 | about 201 | about 201 |
+
+At fixed concurrency, throughput doubled. Reusing the footer buffer halved the measured source requests. Moving manifest publication off the workers let a background loop combine pending entries while workers started the next file. Cumulative mutex delay fell from 118,960 ms to 34.02 ms. The first number exceeds wall time because multiple goroutines waited together.
+
+At 32 workers the final partial batch waited for the five-second flush timer. Measured through durable publication the rate was **194.9 files/s**. Use that number to estimate the time to finish a finite backlog. Use the active rate to estimate instance time only if work keeps arriving.
+
+At the run's rates, scaling the patched request counts to 100,000 files gives 100,450 S3 reads at $0.0004 per thousand, 100,900 writes at $0.005 per thousand and about 20,250 SQS consumer calls at $0.40 per million. The sum is **$0.5528 in API charges**. At $0.4536 per instance-hour, 276 seconds of active compute adds about $0.0347, bringing the projection to **$0.5875**. It excludes producer sends, idle time, storage and subsequent queries.
+
+About 91% of those API dollars pay for writes. Even a worker that reads every source byte for free still spends $0.50 writing one sidecar per file. If you control the producer, measure the effect of closing fewer, larger files before adding another worker.
 
 
 ---

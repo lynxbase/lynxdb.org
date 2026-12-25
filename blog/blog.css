@@ -520,3 +520,29 @@ html[data-theme="dark"] .fig { --fig-ink: #e4e7e2; --fig-line: #616760; --fig-me
   .fig-qrow__body { padding-left: 0; }
   .prose .fig-ratio .fig-times :is(th, td) { padding-right: 18px; }
 }
+
+.figure__media:has(img[src^="flow"]) { padding: clamp(8px, 2vw, 22px); background: var(--lx-0); }
+.figure__media img[src^="flow"] { width: 100%; }
+.flow-replay { background: transparent; float: right; margin: 10px 0 6px 16px; padding: 5px 10px; cursor: pointer;
+  font: inherit; font-size: var(--t-small); font-weight: 500; color: var(--action);
+  border: 1px solid var(--lx-500); border-radius: var(--r-md); }
+.flow-replay:hover { background: var(--lx-200); }
+.figure:has(.flow-replay) { display: flow-root; }
+
+.series { max-width: var(--bl-measure); display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: 6px 18px; margin-top: 20px; font-size: var(--t-small); color: var(--lx-700); }
+.series strong { color: var(--ink); }
+.series a { padding-block: 4px; }
+.series a:hover, .series [aria-current] { color: var(--action); text-decoration: underline; text-underline-offset: 4px; }
+
+/* The dialect tabs and the selected sheet share a header with the copy button. */
+.prose > .dialects { position: relative; margin: 28px 0 8px; background: var(--lx-200); border-radius: var(--r-md); }
+.dialects [role="tablist"] { display: flex; padding: 0 56px 0 8px; border-bottom: 1px solid var(--lx-300); }
+.dialects [role="tab"] { padding: 0 12px; height: 44px; cursor: pointer; border: 0; background: transparent;
+  color: var(--lx-700); font: 600 13px var(--font-mono); }
+.dialects [role="tab"]:hover { color: var(--ink); }
+.dialects [aria-selected="true"] { color: var(--lx-moss-800); box-shadow: inset 0 -2px currentColor; }
+.dialects .code { position: static; background: transparent; }
+.dialects .code:not(.code--term) .code__bar { top: 0; height: 44px; }
+.dialects .code:not(.code--term) .code__pre { padding-right: 16px; }
+.dialects [hidden] { display: none; }

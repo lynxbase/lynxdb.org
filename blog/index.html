@@ -93,7 +93,51 @@
     <a class="feed-link" href="feed.xml"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.75A10.25 10.25 0 0 1 13.25 13M3 7a6 6 0 0 1 6 6"/><circle cx="3.75" cy="12.25" r="1.25"/></svg>Feed</a>
   </header>
   <div class="card-grid"><article class="card-post card-post--lead">
-  <div class="card-post__media"><img src="./inside-the-lynxdb-engine/thumb.png" alt="" width="1200" height="630" loading="eager" decoding="async"></div>
+  <div class="card-post__media"><img src="./s3-storage/thumb.png" alt="" width="1200" height="630" loading="eager" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="./s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2>
+    <p class="card-post__excerpt">A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.</p>
+    <p class="post-meta"><span class="byline">
+  <span class="byline__author"><img class="avatar" src="../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>10 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="./lake-indexing/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="./lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2>
+    <p class="card-post__excerpt">We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.</p>
+    <p class="post-meta"><span class="byline">
+  <span class="byline__author"><img class="avatar" src="../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="./serverless-logs/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="./serverless-logs/">When should a log query outlive its process?</a></h2>
+    <p class="card-post__excerpt">A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.</p>
+    <p class="post-meta"><span class="byline">
+  <span class="byline__author"><img class="avatar" src="../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="./query-speed/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="./query-speed/">What lets a trace lookup skip 64 of 65 blocks?</a></h2>
+    <p class="card-post__excerpt">One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.</p>
+    <p class="post-meta"><span class="byline">
+  <span class="byline__author"><img class="avatar" src="../img/lynxdb-appicon-moss.svg" alt="" width="24" height="24">LynxDB team</span>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>9 min read</span></p>
+  </div>
+</article>
+<article class="card-post">
+  <div class="card-post__media"><img src="./inside-the-lynxdb-engine/thumb.png" alt="" width="1200" height="630" loading="lazy" decoding="async"></div>
   <div class="card-post__text">
     <h2 class="card-post__title"><a href="./inside-the-lynxdb-engine/">Twenty-eight bytes from the end: inside the LynxDB engine</a></h2>
     <p class="card-post__excerpt">LynxDB opens a part file from its last 28 bytes, which locate a footer that describes every block: its first sort key, its key runs, its rows per hour. This post follows the Bluesky events from JSON lines into that footer, shows which queries end there and what the design costs, and sets each piece beside ClickHouse&#39;s MergeTree.</p>

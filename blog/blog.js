@@ -108,3 +108,84 @@ if (tables.length) { fit(); addEventListener('resize', fit, { passive: true }); 
   addEventListener('resize', mark, { passive: true });
   mark();
 })();
+
+// Studio exports keep the fully labelled diagram at #still. Only the visible
+// theme plays, once per appearance. The SVG also respects reduced motion.
+for (const media of document.querySelectorAll('.figure__media:has(img[src="flow.svg"])')) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const replay = document.createElement('button');
+  replay.type = 'button';
+  replay.className = 'flow-replay';
+  replay.textContent = 'Replay flow';
+  media.after(replay);
+  let visible = false;
+  const images = Array.from(media.querySelectorAll('img'), img => ({
+    img, src: img.getAttribute('src'),
+  }));
+  function render(forceStill = false) {
+    replay.hidden = reduced.matches || document.documentElement.dataset.motion === 'off';
+    for (const { img, src } of images) {
+      const play = forceStill !== true && visible && !document.hidden && !replay.hidden && img.getClientRects().length;
+      const next = play ? src : src + '#still';
+      if (img.getAttribute('src') !== next) img.setAttribute('src', next);
+    }
+  }
+  replay.addEventListener('click', () => {
+    render(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => render()));
+  });
+  new IntersectionObserver(([entry]) => {
+    visible = entry.intersectionRatio >= 1 / 3;
+    render();
+  }, { threshold: 1 / 3 }).observe(media);
+  new MutationObserver(render).observe(document.documentElement, {
+    attributes: true, attributeFilter: ['data-theme', 'data-motion'],
+  });
+  document.addEventListener('visibilitychange', render);
+  reduced.addEventListener('change', render);
+  render();
+}
+
+// Keep both examples in the static page and feed. Moving each sheet with
+// its own copy button preserves highlighting and copies only that dialect.
+document.querySelectorAll('.prose > figure.code[data-lang="ppl"] + figure.code[data-lang="sql"]').forEach((sql, index) => {
+  const panels = [sql.previousElementSibling, sql];
+  const example = document.createElement('div');
+  example.className = 'dialects';
+  const list = document.createElement('div');
+  list.setAttribute('role', 'tablist');
+  list.setAttribute('aria-label', 'Query language');
+  panels[0].before(example);
+  example.append(list, ...panels);
+
+  function select(active) {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === active));
+      tab.tabIndex = i === active ? 0 : -1;
+      panels[i].hidden = i !== active;
+    });
+  }
+
+  const tabs = panels.map((panel, i) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.textContent = panel.dataset.lang.toUpperCase();
+    panel.id = 'query-' + index + '-' + panel.dataset.lang;
+    tab.id = panel.id + '-tab';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', panel.id);
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    tab.addEventListener('click', () => select(i));
+    tab.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - i;
+      select(next);
+      tabs[next].focus();
+    });
+    list.append(tab);
+    return tab;
+  });
+  select(0);
+});
