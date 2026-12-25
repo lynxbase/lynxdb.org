@@ -694,6 +694,7 @@ main > .hero--centred { height: auto; }
 .closing__cta p code { white-space: nowrap; }
 .footer__profiles { display: flex; align-items: baseline; gap: var(--s-5); font-size: var(--t-small); color: var(--ink); }
 .footer__profiles a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.footer__contact a, .author-email { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .close__row { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; margin-top: var(--s-2); }
 .close__cmd { flex: 0 1 520px; background: var(--lx-200); }
 @media (max-width: 1023px) { .closing__cta .section-head { max-width: none; } .close__cmd { flex: 1 1 100%; } }

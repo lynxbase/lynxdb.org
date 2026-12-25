@@ -165,3 +165,8 @@ $ lynxdb ingest access.log --index web
 $ lynxdb sql --lake s3://my-bucket/logs/ \
     'SELECT count(*) FROM main'
 ```
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

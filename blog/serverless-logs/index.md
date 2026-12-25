@@ -262,3 +262,8 @@ Both dialects printed that schema for the four local rows. The agent can now use
 The server limits above apply to admitted queries and retained job results. A memory-limit failure calls for a smaller window or fewer groups. An admission refusal calls for backing off. Retrying both immediately can turn a single agent's investigation into a queue of identical expensive requests.
 
 For a hot working set larger than local disk, [the storage modes](https://lynxdb.org/blog/s3-storage/) change which bytes have to survive on the host. For a query that remains expensive on a warm server, [inspect the blocks it reads](https://lynxdb.org/blog/query-speed/) before adding another machine.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

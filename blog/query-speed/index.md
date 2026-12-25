@@ -190,3 +190,8 @@ The sorted entry used one 366-day partition and ordered by kind, operation, coll
 In the November 25 measurement run on `657aa79f`, the sorted version of the exact distinct-account query opened 14 of 61,246 blocks and peaked at 190 MiB. The daily unkeyed version read 11.8 GB and peaked at 14.5 GiB. Even keeping the key and switching to daily partitions raised the hot time for that query from 0.053 s to 1.05 s. Each day could contain the same accounts.
 
 For an incident archive, choose the key against the questions that recur across shifts. A service-first key buys little for a global hunt across unknown services. Test that hunt separately, including the first cold read. It is often the query that matters most when the alarm rings.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

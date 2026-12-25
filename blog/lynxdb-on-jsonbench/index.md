@@ -791,3 +791,8 @@ The result files, the scripts and the README are in [lynxbase/ClickBench](https:
 [^volume]: JSONBench's standard volume is 2,000 GB of gp3 at 16,000 IOPS and 1,000 MB/s. The volume of LynxDB's published run was not recorded; the measurement runs used 1,000 GB at 16,000 IOPS and 1,000 MiB/s.
 [^q5]: Q5's counters account for 61,218 of the 61,246 blocks: 5,513 opened and 55,705 skipped by key. The other 28 are not reported by any counter.
 [^ch]: [JSON data type gets even better](https://clickhouse.com/blog/json-data-type-gets-even-better), ClickHouse blog.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

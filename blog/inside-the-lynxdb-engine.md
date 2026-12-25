@@ -241,3 +241,8 @@ ClickHouse has tools that LynxDB lacks: projections and materialized views that 
 I have not measured the footer size of the 1B store beyond the startup read, or Q2 while runs still overlap before the final merge. The code is in [lynxbase/lynxdb](https://github.com/lynxbase/lynxdb), and its [storage](https://github.com/lynxbase/lynxdb/blob/main/docs/site/docs/architecture/storage.md) and [indexing](https://github.com/lynxbase/lynxdb/blob/main/docs/site/docs/architecture/indexing.md) documentation covers the same structures for operators.
 
 [^dict]: An index created with the `part_dictionary` setting, off by default, writes format version 17, which adds per-part string dictionaries before the directories. The benchmark store has none.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
