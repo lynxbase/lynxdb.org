@@ -260,3 +260,8 @@ The trade-off extends to the bill. At the run's $0.4536 per instance-hour and a 
 At the measured 9.29x compression, one raw TiB occupies about 110.2 GiB. At the run’s $0.023 per GiB-month that adds $2.54 each month for the compressed parts alone. These estimates assume a same-region gateway endpoint. Keeping a server up between bursts incurs additional compute time.
 
 If the shipper already produces immutable Parquet, you can [route creation events to SQS](https://lynxdb.org/blog/lake-indexing/#connect-s3-to-sqs) and leave the files in place. [The next article](https://lynxdb.org/blog/lake-indexing/) measures that path from SQS receipt through manifest publication.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

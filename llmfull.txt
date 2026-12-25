@@ -174,6 +174,11 @@ $ lynxdb sql --lake s3://my-bucket/logs/ \
     'SELECT count(*) FROM main'
 ```
 
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
 
 ---
 
@@ -227,6 +232,11 @@ lynxdb query loads a log file, runs one PPL query over it and exits, with no ser
 
 [Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 27 November 2026 · 4 min read
 
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
 
 ---
 
@@ -235,6 +245,8 @@ Source: https://lynxdb.org/blog/@evgenii.orlov/
 # Evgenii Orlov
 
 @evgenii.orlov · 7 articles
+
+[evgenii@lynxdb.org](mailto:evgenii@lynxdb.org)
 
 25 December 2026 · 9 min read
 
@@ -277,6 +289,11 @@ LynxDB answers JSONBench's five queries over 1 billion Bluesky events in 0.18 s 
 ## [Five questions for an access log, answered from the shell](https://lynxdb.org/blog/querying-an-access-log/)
 
 lynxdb query loads a log file, runs one PPL query over it and exits, with no server to start. We ask a 1,000-line access log where its server errors come from and when they happened.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
 
 
 ---
@@ -546,6 +563,11 @@ The server limits above apply to admitted queries and retained job results. A me
 
 For a hot working set larger than local disk, [the storage modes](https://lynxdb.org/blog/s3-storage/) change which bytes have to survive on the host. For a query that remains expensive on a warm server, [inspect the blocks it reads](https://lynxdb.org/blog/query-speed/) before adding another machine.
 
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
 
 ---
 
@@ -812,6 +834,11 @@ At the measured 9.29x compression, one raw TiB occupies about 110.2 GiB. At the 
 
 If the shipper already produces immutable Parquet, you can [route creation events to SQS](https://lynxdb.org/blog/lake-indexing/#connect-s3-to-sqs) and leave the files in place. [The next article](https://lynxdb.org/blog/lake-indexing/) measures that path from SQS receipt through manifest publication.
 
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
 
 ---
 
@@ -1007,6 +1034,11 @@ The sorted entry used one 366-day partition and ordered by kind, operation, coll
 In the November 25 measurement run on `657aa79f`, the sorted version of the exact distinct-account query opened 14 of 61,246 blocks and peaked at 190 MiB. The daily unkeyed version read 11.8 GB and peaked at 14.5 GiB. Even keeping the key and switching to daily partitions raised the hot time for that query from 0.053 s to 1.05 s. Each day could contain the same accounts.
 
 For an incident archive, choose the key against the questions that recur across shifts. A service-first key buys little for a global hunt across unknown services. Test that hunt separately, including the first cold read. It is often the query that matters most when the alarm rings.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
 
 
 ---
@@ -1287,6 +1319,11 @@ At the run's rates, scaling the patched request counts to 100,000 files gives 10
 
 About 91% of those API dollars pay for writes. Even a worker that reads every source byte for free still spends $0.50 writing one sidecar per file. If you control the producer, measure the effect of closing fewer, larger files before adding another worker.
 
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
 
 ---
 
@@ -1473,6 +1510,11 @@ lynxdb query 'source=web | where status >= 500 | top 3 path'
 More in the [server mode guide](https://docs.lynxdb.org/docs/getting-started/server-mode).
 
 [^data]: The file is [`testdata/logs/access.log`](https://github.com/lynxbase/lynxdb/blob/main/testdata/logs/access.log) in the LynxDB repository. Clone the repository to run the commands as they are, or point them at a log of your own.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
 
 
 ---
@@ -2271,6 +2313,11 @@ The result files, the scripts and the README are in [lynxbase/ClickBench](https:
 [^q5]: Q5's counters account for 61,218 of the 61,246 blocks: 5,513 opened and 55,705 skipped by key. The other 28 are not reported by any counter.
 [^ch]: [JSON data type gets even better](https://clickhouse.com/blog/json-data-type-gets-even-better), ClickHouse blog.
 
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
 
 ---
 
@@ -2517,3 +2564,8 @@ ClickHouse has tools that LynxDB lacks: projections and materialized views that 
 I have not measured the footer size of the 1B store beyond the startup read, or Q2 while runs still overlap before the final merge. The code is in [lynxbase/lynxdb](https://github.com/lynxbase/lynxdb), and its [storage](https://github.com/lynxbase/lynxdb/blob/main/docs/site/docs/architecture/storage.md) and [indexing](https://github.com/lynxbase/lynxdb/blob/main/docs/site/docs/architecture/indexing.md) documentation covers the same structures for operators.
 
 [^dict]: An index created with the `part_dictionary` setting, off by default, writes format version 17, which adds per-part string dictionaries before the directories. The benchmark store has none.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

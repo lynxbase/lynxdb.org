@@ -273,3 +273,8 @@ At 32 workers the final partial batch waited for the five-second flush timer. Me
 At the run's rates, scaling the patched request counts to 100,000 files gives 100,450 S3 reads at $0.0004 per thousand, 100,900 writes at $0.005 per thousand and about 20,250 SQS consumer calls at $0.40 per million. The sum is **$0.5528 in API charges**. At $0.4536 per instance-hour, 276 seconds of active compute adds about $0.0347, bringing the projection to **$0.5875**. It excludes producer sends, idle time, storage and subsequent queries.
 
 About 91% of those API dollars pay for writes. Even a worker that reads every source byte for free still spends $0.50 writing one sidecar per file. If you control the producer, measure the effect of closing fewer, larger files before adding another worker.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

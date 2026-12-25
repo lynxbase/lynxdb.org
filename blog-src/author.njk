@@ -9,6 +9,7 @@
     <div>
       <h1>{{ profile }}</h1>
       <p>@{{ author.handle }} · {{ articles.length }} {{ 'article' if articles.length == 1 else 'articles' }}</p>
+      {% if author.email %}<p><a class="author-email" href="mailto:{{ author.email }}">{{ author.email }}</a></p>{% endif %}
     </div>
   </header>
   {%- for post in articles %}

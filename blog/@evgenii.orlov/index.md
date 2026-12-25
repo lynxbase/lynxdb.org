@@ -4,6 +4,8 @@ Source: https://lynxdb.org/blog/@evgenii.orlov/
 
 @evgenii.orlov · 7 articles
 
+[evgenii@lynxdb.org](mailto:evgenii@lynxdb.org)
+
 25 December 2026 · 9 min read
 
 ## [Five S3 reads for a trace, zero on the second pass](https://lynxdb.org/blog/s3-storage/)
@@ -45,3 +47,8 @@ LynxDB answers JSONBench's five queries over 1 billion Bluesky events in 0.18 s 
 ## [Five questions for an access log, answered from the shell](https://lynxdb.org/blog/querying-an-access-log/)
 
 lynxdb query loads a log file, runs one PPL query over it and exits, with no server to start. We ask a 1,000-line access log where its server errors come from and when they happened.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

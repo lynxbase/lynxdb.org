@@ -47,3 +47,8 @@ LynxDB answers JSONBench's five queries over 1 billion Bluesky events in 0.18 s 
 lynxdb query loads a log file, runs one PPL query over it and exits, with no server to start. We ask a 1,000-line access log where its server errors come from and when they happened.
 
 [Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 27 November 2026 · 4 min read
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)

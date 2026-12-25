@@ -152,7 +152,9 @@ function readPage(html, outputPath, root) {
     const attribute = element.tagName === 'A' ? 'href' : 'src';
     element.setAttribute(attribute, new URL(element.getAttribute(attribute), canonical).href);
   }
-  const content = markdown.turndown(main);
+  const contact = document.querySelector('.footer__contact');
+  const contactContent = contact ? markdown.turndown(contact).trim() : '';
+  const content = [markdown.turndown(main), contactContent].filter(Boolean).join('\n\n');
   return {
     title,
     description,
@@ -160,6 +162,7 @@ function readPage(html, outputPath, root) {
     markdownUrl: markdownUrl(canonical),
     markdownPaths: markdownPaths(outputPath, root),
     content,
+    contactContent,
   };
 }
 
@@ -208,7 +211,7 @@ async function postMarkdown(inputPath, page) {
   // the sitemap's lastmod: the front matter's updated (a date), else the date in the file name
   const updated = data.updated instanceof Date ? data.updated : data.updated ? new Date(data.updated) : null;
   const lastmod = (updated ?? new Date(Date.UTC(year, month - 1, day))).toISOString().slice(0, 10);
-  return { content, lastmod };
+  return { content: [content, page.contactContent].filter(Boolean).join('\n\n'), lastmod };
 }
 
 const xmlText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

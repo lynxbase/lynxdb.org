@@ -181,3 +181,8 @@ lynxdb query 'source=web | where status >= 500 | top 3 path'
 More in the [server mode guide](https://docs.lynxdb.org/docs/getting-started/server-mode).
 
 [^data]: The file is [`testdata/logs/access.log`](https://github.com/lynxbase/lynxdb/blob/main/testdata/logs/access.log) in the LynxDB repository. Clone the repository to run the commands as they are, or point them at a log of your own.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
