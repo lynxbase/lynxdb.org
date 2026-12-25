@@ -85,13 +85,91 @@ html[data-buttons] { --r-btn: 999px; --btn-h: 40px; }
 /* secondary copy in stone-700, 8:1 on the ground: the kit's muted grey is for labels only */
 .hero--centred .hero__lead, #server .lede, .get__note { color: var(--lx-700); }
 #server .lede { font-size: var(--t-lead); line-height: 1.5; }
-.hero--centred .hero__lead code { color: var(--ink); white-space: nowrap; }
-/* ---------------------------------------------------------------- the hero's console (hero.js)
-   the dark console is the frame itself: it runs the width of the wrap and fades out at the fold; the
-   terminal plays the JSONBench run on the left, the index and the query times stand on the right */
-.hero--centred .hero__window { background: var(--lx-1000); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06); }
+.hero--centred .hero__lead { text-wrap: balance; }
+/* The console has a stable footprint across chapters, independent of screen height. */
+main > .hero--centred { height: auto; }
+.hero--centred .hero__window {
+  flex: none; height: 416px; mask-image: none; -webkit-mask-image: none;
+  background: var(--lx-1000); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06);
+}
+.bx [hidden] { display: none; }
+.bx__chapters { display: flex; height: 100%; gap: clamp(12px, 1.6vw, 24px); }
+.bx__chapters button {
+  background: transparent; padding: 0; border: 0; border-bottom: 2px solid transparent;
+  color: #aab0a8; font: 500 13px/1 var(--font-text); cursor: pointer;
+}
+.bx__chapters button:hover, .bx__chapters button[aria-pressed=true] { color: var(--lx-100); }
+.bx__chapters button[aria-pressed=true] { border-color: var(--lx-moss-300); }
+.bx__chapters button:focus-visible { outline: 2px solid var(--lx-moss-300); outline-offset: -2px; }
+.lake-demo {
+  display: grid; grid-template-columns: minmax(0, 1fr) 34%; grid-template-rows: 1fr auto;
+  flex: 1; min-height: 0; font: 400 13px/1.5 var(--font-mono); color: #aab0a8;
+}
+.lake-main, .lake-side { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 24px 28px; min-width: 0; }
+.lake-main strong { color: var(--lx-0); font: 500 22px/1.2 var(--font-text); letter-spacing: -.025em; }
+.lake-main pre, .lake-main code { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--lx-200); }
+.lake-main pre { min-height: 4.5em; }
+.lake-main ol { margin: 0; padding: 0; list-style: none; counter-reset: stage; }
+.lake-main li { display: flex; align-items: baseline; gap: 14px; padding: 7px 0; border-top: 1px solid #2a2f2a; counter-increment: stage; }
+.lake-main li::before { content: '0' counter(stage); color: var(--lx-moss-300); }
+.lake-main li b { margin-left: auto; text-align: right; white-space: nowrap; }
+.lake-main .lake-answer b { color: var(--lx-moss-300); font: 500 18px/1.35 var(--font-text); }
+.lake-demo p { color: #b7bdb5; margin: 4px 0 0; font: 400 15px/1.4 var(--font-text); }
+.lake-side { border-left: 1px solid #2a2f2a; font-size: 12px; }
+.lake-label { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.lake-label b { font: 500 15px/1.3 var(--font-text); }
+.lake-bar { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin-top: 12px; align-items: center; }
+.lake-bar b { grid-area: 1 / 2; text-align: right; }
+.lake-bar i { grid-column: 1 / -1; height: 5px; background: #596258; transform-origin: left; transform: scaleX(var(--ratio)); }
+.lake-bar:last-child i { background: var(--lx-moss-500); }
+.lake-bar:last-child b { color: var(--lx-moss-300); }
+.lake-files { display: grid; grid-template-columns: repeat(25, 1fr); gap: 3px; margin: 12px 0 8px; }
+.lake-files i { height: 9px; background: var(--lx-moss-500); }
+.lake-files .pending { background: #2a2f2a; }
+.lake-snapshot { display: grid; grid-template-columns: 2.4fr repeat(3, 1fr); align-items: center; gap: 6px; margin-top: 14px; }
+.lake-snapshot i { font-style: normal; text-align: center; border: 1px solid #596258; padding-block: 8px; }
+.lake-selected i:not(:last-child) { background: #203923; border-color: var(--lx-moss-500); color: var(--lx-moss-300); }
+.lake-demo small { font: 400 11px/1.4 var(--font-mono); }
+.lake-scope { grid-column: 1 / -1; padding: 10px 28px; border-top: 1px solid #2a2f2a; }
+.lake-demo.is-stepping li:not(.active,.done)::before { color: #818a80; }
+.lake-demo.is-stepping li:not(.active,.done) b, .lake-demo.is-stepping .lake-answer:not(.done) { visibility: hidden; }
+.lake-main li.active span { color: var(--lx-moss-300); }
+.lake-demo.is-stepping :is(.lake-bar i, .lake-selected) { transition: transform 320ms ease-out, opacity 160ms ease-out; }
+.lake-demo.is-stepping:not([data-step]) .lake-bar i,
+.lake-demo.is-stepping:not([data-step="2"]) .lake-chart:nth-child(2) i { transform: scaleX(.01); }
+.lake-demo.is-stepping:not([data-step]) .lake-selected { opacity: .25; }
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .lake-main, .lake-side { padding: 20px; }
+  .lake-main { font-size: 12px; }
+}
+@media (max-width: 1023px) {
+  .hero--centred .hero__window { height: 616px; }
+  .lake-demo { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto; }
+  .lake-side { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; border-left: 0; border-top: 1px solid #2a2f2a; padding-block: 16px; }
+  .lake-side small { grid-column: 1 / -1; }
+  .lake-files i { height: 6px; }
+  .lake-label { flex-wrap: wrap; }
+  .bx__chapters + span { display: none; }
+}
+@media (max-width: 639px) {
+  .hero--centred .hero__window { height: auto; }
+  .hero__window .bx { position: relative; }
+  .bx .bx__bar { padding: 0 12px; }
+  .bx__dots { display: none; }
+  .bx__chapters { width: 100%; justify-content: space-between; gap: 4px; }
+  .bx__chapters button { font-size: clamp(11px, 3.2vw, 13px); }
+  .lake-main, .lake-side { padding: 16px; font-size: 11px; gap: 16px; }
+  .lake-main strong { font-size: 19px; }
+  .lake-main li { gap: 6px; }
+  .lake-main li::before { display: none; }
+  .lake-main li b { white-space: normal; text-wrap: balance; min-width: 10ch; }
+  .lake-main pre { min-height: 0; }
+  .lake-side { grid-template-columns: minmax(0,1fr); }
+  .lake-scope { padding: 12px 16px; }
+  .lake-demo p { font-size: 14px; }
+}
 .bx { position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--lx-200); text-align: left; }
-.bx__bar { display: flex; flex: none; align-items: center; gap: 14px; height: 36px; padding: 0 56px 0 14px; border-bottom: 1px solid rgb(255 255 255 / .07);
+.bx__bar { display: flex; flex: none; align-items: center; gap: 14px; height: 44px; padding: 0 56px 0 14px; border-bottom: 1px solid rgb(255 255 255 / .07);
            font: 400 12px/1 var(--font-mono); color: var(--lx-500); white-space: nowrap; }
 .bx__dots { flex: none; width: 46px; height: 10px; fill: #333833; }
 .bx__facts { margin-left: auto; color: var(--lx-300); }
@@ -140,7 +218,11 @@ html[data-buttons] { --r-btn: 999px; --btn-h: 40px; }
   .bx__screen { overflow: hidden; }
   .bx__body { grid-template-rows: 344px auto; align-content: start; }
   .bx__side { display: grid; grid-template-columns: 348px minmax(0, 1fr); gap: 28px; padding: 18px 24px; border-top: 1px solid rgb(255 255 255 / .07); }
-  .bx__bars li { grid-template-columns: 172px minmax(0, 1fr) 56px; }
+  .bx__bars li { grid-template-columns: 155px minmax(0, 1fr) 46px; }
+}
+@media (min-width: 640px) and (max-width: 799px) {
+  .bx__side { grid-template-columns: minmax(0, 1fr); }
+  .bx__tile:first-child { display: none; }
 }
 @media (min-width: 1024px) and (max-width: 1199px) {
   .bx__screen { padding: 16px 18px; font-size: 12px; line-height: 19px; }
@@ -150,8 +232,12 @@ html[data-buttons] { --r-btn: 999px; --btn-h: 40px; }
   .bx__body { grid-template-columns: minmax(0, 1fr) clamp(372px, 31vw, 392px); }
   .bx__side { display: flex; flex-direction: column; gap: 18px; padding: 16px clamp(12px, 1.5vw, 22px); border-left: 1px solid rgb(255 255 255 / .07); }
 }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .bx__commit { display: none; }
+  .bx__side { padding-inline: 12px; }
+}
 /* the loop's pause disc sits in the console's title bar, in its colours */
-.hero__window > .loop-pause { top: 2px; bottom: auto; right: 8px; background: #232723; color: var(--lx-200); border-color: rgb(255 255 255 / .12); box-shadow: none; }
+.hero__window > .loop-pause { top: 6px; bottom: auto; right: 8px; background: #232723; color: var(--lx-200); border-color: rgb(255 255 255 / .12); box-shadow: none; }
 /* ---------------------------------------------------------------- the Web UI (app-frame)
    The search page from top to bottom: the query with its time range and Run button, the histogram across
    the whole window, then the field list beside the events. webui.js plays a short tour through these
@@ -606,6 +692,8 @@ html[data-buttons] { --r-btn: 999px; --btn-h: 40px; }
 .get__label { margin-bottom: 8px; font-size: var(--t-label); font-weight: 500; color: var(--muted); }
 
 .closing__cta p code { white-space: nowrap; }
+.footer__profiles { display: flex; align-items: baseline; gap: var(--s-5); font-size: var(--t-small); color: var(--ink); }
+.footer__profiles a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .close__row { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; margin-top: var(--s-2); }
 .close__cmd { flex: 0 1 520px; background: var(--lx-200); }
 @media (max-width: 1023px) { .closing__cta .section-head { max-width: none; } .close__cmd { flex: 1 1 100%; } }
@@ -616,10 +704,13 @@ html[data-buttons] { --r-btn: 999px; --btn-h: 40px; }
 /* ---------------------------------------------------------------- section heights by width
    1024-1279 keeps the three engine cards in one row (the kit pairs span-4 panel cards there); the
    tablet stacks them over two screens; a phone gives #engine two screens with shorter panels */
+@media (min-width: 1280px) {
+  #engine, #ingest { height: auto; min-height: 100svh; }
+}
 @media (min-width: 1024px) and (max-width: 1279px) {
   #engine .grid > .card.span-4 { grid-column: auto / span 4; }
   #engine .panel { --p-h: 240px; padding: 16px; }
-  #engine .section-head p, .eg__fields div:nth-child(5) { display: none; }
+  .eg__fields div:nth-child(5) { display: none; }
   .eg__code { padding: 14px; font-size: 12px; line-height: 19px; }
 }
 @media (min-width: 640px) and (max-width: 1023px) {
@@ -631,7 +722,6 @@ html[data-buttons] { --r-btn: 999px; --btn-h: 40px; }
 }
 @media (max-width: 639px) {
   #engine { --hm: 2; }
-  #engine .section-head p { display: none; }
   #engine .panel { --p-h: 300px; padding: 16px; }
   .ingest__formats { margin-top: 0; }
   .ingest__formats.mo-mq .mo-mq__track li { font-size: 13px; }

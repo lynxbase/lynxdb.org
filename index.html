@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>LynxDB: an open-source log database you can pipe into</title>
-<meta name="description" content="Query log files from the shell or keep logs on a server with a Web UI. One binary for Linux, macOS and Windows, with PPL in both modes.">
+<title>LynxDB: S3-native search and analytics for logs and traces</title>
+<meta name="description" content="Run SQL or PPL on local files, stdin, or Parquet and Iceberg on S3. Query data in place from the CLI or run LynxDB as a server for continuous ingest.">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://lynxdb.org/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LynxDB">
 <meta property="og:url" content="https://lynxdb.org/">
-<meta property="og:title" content="LynxDB: a log database you can pipe into">
-<meta property="og:description" content="Pipe a file into lynxdb query, or run lynxdb server to store logs and search them later.">
+<meta property="og:title" content="LynxDB: S3-native search and analytics for logs and traces">
+<meta property="og:description" content="Run SQL or PPL on local files, stdin, or Parquet and Iceberg on S3. Query data in place from the CLI or run LynxDB as a server for continuous ingest.">
 <meta property="og:image" content="https://lynxdb.org/share.jpg">
 <meta property="og:image:width" content="1440">
 <meta property="og:image:height" content="900">
 <meta property="og:image:alt" content="LynxDB's home page with its terminal demo">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@lynxdbhq">
 <link rel="alternate" type="text/markdown" href="/index.md">
 <link rel="describedby" href="/llms.txt">
 <link rel="icon" href="img/lynxdb-appicon-moss.svg" type="image/svg+xml">
@@ -40,13 +41,13 @@
       "name": "LynxDB",
       "url": "https://lynxdb.org/",
       "logo": "https://lynxdb.org/img/lynxdb-appicon-moss.svg",
-      "sameAs": ["https://github.com/lynxbase/lynxdb"]
+      "sameAs": ["https://github.com/lynxbase/lynxdb", "https://bsky.app/profile/lynxdb.bsky.social", "https://x.com/lynxdbhq"]
     },
     {
       "@type": "SoftwareSourceCode",
       "@id": "https://lynxdb.org/#source-code",
       "name": "LynxDB",
-      "description": "An open-source log database for querying files from the shell and searching logs stored on a server.",
+      "description": "An open-source, S3-native database for searching logs and analyzing telemetry with SQL and PPL.",
       "url": "https://lynxdb.org/",
       "codeRepository": "https://github.com/lynxbase/lynxdb",
       "license": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -141,9 +142,9 @@
   <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
     <div class="wrap"><div class="hero-text">
       <div class="hero__c">
-        <a class="pill" href="https://github.com/lynxbase/lynxdb/releases/tag/v26.11.1.896-stable"><span>LynxDB 26.11.1 is out</span><span class="muted pill__more">Release notes</span></a>
-        <h1 id="hero-h"><img class="h1-mark" data-mark src="img/lynxdb-mark-faceted-on-light.svg" alt="" width="44" height="60"> A log database you can pipe into</h1>
-        <p class="hero__lead">Query a file or a pipe with <code>lynxdb query</code>, or run <code>lynxdb server</code> and point your shippers at it. One binary, no cluster to run, PPL in both.</p>
+        <a class="pill" href="blog/serverless-logs/#move-the-query-to-s3"><span>Query S3 without a server</span><span class="muted pill__more">See how</span></a>
+        <h1 id="hero-h"><img class="h1-mark" data-mark src="img/lynxdb-mark-faceted-on-light.svg" alt="" width="44" height="60"> S3-native search and analytics</h1>
+        <p class="hero__lead">Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.</p>
         <div class="btn-row"><a class="btn btn--primary" href="#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://docs.lynxdb.org/">Read the docs</a></div>
       </div>
       <div class="hero__window" data-ui-pause-host>
@@ -189,9 +190,9 @@
   <section class="section" id="server" aria-labelledby="server-h">
     <div class="wrap">
       <div class="grid">
-        <h2 id="server-h" class="span-5">Search stored logs in the Web UI</h2>
+        <h2 id="server-h" class="span-5">Keep logs on disk or in S3</h2>
         <div class="span-6 start-7 stack-4">
-          <p class="lede"><code>lynxdb server</code> keeps events in columnar parts on disk and serves a search page on port 3100: a histogram of the matches, a summary of every field, a live tail and each event's fields one click away. No schema to declare first.</p>
+          <p class="lede">Run <code>lynxdb server</code> to ingest logs as they arrive. Keep recent data on NVMe and move older partitions to S3, or use S3 as primary storage with a local cache. Search both hot and archived events in the Web UI.</p>
           <a class="link" href="https://docs.lynxdb.org/docs/getting-started/server-mode">Run the server</a>
         </div>
       </div>
@@ -320,13 +321,13 @@
   <section class="section ground-surface" id="engine" aria-labelledby="engine-h">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="engine-h">How LynxDB reads and searches logs</h2>
-        <p>Pipe mode and the server run one engine: the same parser, the same columnar format and the same PPL, so a query that works on a file works on the server.</p>
+        <h2 id="engine-h">How LynxDB searches your data</h2>
+        <p>A trace lookup across a million events in 20 Parquet files on S3 took 199 ms with local NVMe indexes and 335 ms without them. <a class="link" href="blog/serverless-logs/#measure-the-lifetime-of-the-cache">Warm medians on AWS m7gd.2xlarge</a></p>
       </div>
       <div class="grid">
         <article class="card card--row card--open span-4">
-          <h3>Queries as PPL pipelines</h3>
-          <p>Each command works on the rows the one before it returns. About 50 OpenSearch PPL commands, and LogsQL for queries written for VictoriaLogs.</p>
+          <h3>Filter and aggregate</h3>
+          <p>Find the hosts returning the most HTTP 5xx errors and separate slow requests from fast ones. Write the query as a PPL pipeline or a SQL statement.</p>
           <div class="panel eg">
             <div class="eg__ui" data-ui="" role="img" aria-label="A PPL query in six steps: source=web, where status >= 500, eval slow = response_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10">
 <pre class="eg__code"><span class="t-k">source</span>=web
@@ -341,8 +342,8 @@
           </div>
         </article>
         <article class="card card--row card--open span-4">
-          <h3>Finds fields in plain-text logs</h3>
-          <p>JSON stays as sent; timestamps, key=value pairs, syslog and access-log lines are read at query time. A field may be a number in one service and a string in another.</p>
+          <h3>Extract fields at query time</h3>
+          <p>Read JSON, syslog, and plain text without defining a schema first. Pull a status code or host from the original line when you need it.</p>
           <div class="panel eg">
             <div class="eg__ui" data-ui="" role="img" aria-label="A plain-text log line and the fields LynxDB extracts from it: _time 2026-11-17 08:00:00.105, host web-03, level ERROR, status 502, msg GET /api/v1/users completed">
             <pre class="eg__raw">2026-11-17T08:00:00.105Z <span class="nb">host=web-03</span> level=ERROR status=502 msg="GET /api/v1/users completed"</pre>
@@ -357,8 +358,8 @@
           </div>
         </article>
         <article class="card card--row card--open span-4">
-          <h3>Skips log blocks a search cannot match</h3>
-          <p>Sort keys, time partitions and token filters tell a search which blocks to leave unread, and counts kept with each part answer some queries without reading a row.</p>
+          <h3>Skip irrelevant blocks</h3>
+          <p>Token filters rule out blocks before a search reads them. On S3, optional indexes let LynxDB skip Parquet pages without changing the source files.</p>
           <div class="panel eg">
             <div class="eg__ui eg--blocks" data-ui="" role="img" aria-label="A search for one path against 48 storage blocks: three are read, the other 45 are skipped">
               <div class="eg__q"><span class="t-k">where</span> path = "/api/v1/health"</div>
@@ -429,8 +430,8 @@
   <section class="section" id="ingest" aria-labelledby="ingest-h">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="ingest-h">Takes logs from the shippers you run</h2>
-        <p>An existing shipper only needs LynxDB's address. Elasticsearch bulk, OTLP, Splunk HEC, Loki push and syslog arrive on their usual endpoints.</p>
+        <h2 id="ingest-h">Stream logs from your existing shippers</h2>
+        <p>Send events over OTLP, Elasticsearch bulk, Splunk HEC, Loki push, or syslog. Already writing Parquet to S3? <a class="link" href="blog/lake-indexing/">Index new files with SQS or Kafka</a></p>
       </div>
       <div class="panel ingest__dg">
         <div class="ig" data-ui="" role="img" aria-label="Kubernetes through Fluent Bit, Docker through its syslog driver, the OpenTelemetry Collector, Vector, Fluent Bit, Filebeat, Logstash, Splunk HEC senders, syslog daemons and files send logs to lynxdb server, which stores the 482 GB of JSON in JSONBench in 92.7 GB and answers PPL queries over them">
@@ -495,7 +496,7 @@
       <div class="grid install">
         <div class="span-5 stack-4">
           <h2 id="install-h">Install LynxDB</h2>
-          <p>One static binary with no runtime dependencies, for Linux, macOS and Windows on amd64, arm64 and armv7. Apache 2.0 licensed.</p>
+          <p>One open-source binary for Linux, macOS, and Windows. For SQL, <code>--lake</code>, and S3 storage, use the Go tab to build from <code>main</code>.</p>
           <a class="link" href="https://docs.lynxdb.org/docs/getting-started/install">Read the installation guide</a>
         </div>
         <div class="span-6 start-7 card get" data-ui="">
@@ -524,15 +525,14 @@
             <div role="tabpanel" id="p-go" aria-labelledby="t-go" hidden>
               <div class="cmd"><code>go install \
   github.com/lynxbase/lynxdb/cmd/lynxdb@main</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the Go command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
-              <p class="get__note">Needs Go 1.26 or later and builds the tip of main.</p>
+              <p class="get__note">Requires Go 1.27 or later. Builds the CLI and server in one binary.</p>
             </div>
           </div>
           <div class="get__check">
             <p class="get__label">Check the binary</p>
-            <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb version --short
-26.11.1.896</pre>
+            <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb version --short</pre>
           </div>
-          <div class="get__meta"><span>Stable 26.11.1.896 · 23 November 2026</span><a href="https://github.com/lynxbase/lynxdb/releases">All releases</a></div>
+          <div class="get__meta"><span>Apache 2.0 license</span><a href="https://github.com/lynxbase/lynxdb/releases">All releases</a></div>
           <span class="sr-only" role="status" data-copy-status></span>
         </div>
       </div>
@@ -547,10 +547,10 @@
           <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb server
 <span class="t-p">$</span> lynxdb ingest access.log --index web</pre>
         </a>
-        <a class="card card--open next__card span-4" href="https://docs.lynxdb.org/docs/ppl/overview">
-          <h3>Read the PPL guide</h3>
-          <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb query \
-    'source=web | top 10 uri'</pre>
+        <a class="card card--open next__card span-4" href="blog/serverless-logs/#move-the-query-to-s3">
+          <h3>Count events in Parquet on S3</h3>
+          <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb sql --lake s3://my-bucket/logs/ \
+    'SELECT count(*) FROM main'</pre>
         </a>
       </div>
     </div>
@@ -573,7 +573,7 @@
       <div class="grid">
         <div class="span-4 stack-4">
           <a class="nav__logo brand" href="#top"><img class="brand__mark" data-mark src="img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
-          <p class="footer__lede">An open-source log database in one binary.<span class="footer__more"> Query a file from the shell, or keep a billion events on one server.</span></p>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
         </div>
         <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="#server">Server</a></li><li><a href="#engine">Engine</a></li><li><a href="#benchmark">Benchmark</a></li><li><a href="#ingest">Ingest</a></li><li><a href="blog/">Blog</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
@@ -581,7 +581,10 @@
       </div>
       <div class="footer__legal">
         <span>&copy; 2026 LynxDB &nbsp; <a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a> &nbsp; Product names and logos are trademarks of their owners.</span>
-        <div class="socials"></div>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.bsky.social">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
       </div>
     </div>
   </div>

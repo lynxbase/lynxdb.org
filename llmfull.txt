@@ -1,6 +1,6 @@
 # LynxDB website and blog
 
-> Query log files from the shell or keep logs on a server with a Web UI. One binary for Linux, macOS and Windows, with PPL in both modes.
+> Run SQL or PPL on local files, stdin, or Parquet and Iceberg on S3. Query data in place from the CLI or run LynxDB as a server for continuous ingest.
 
 The documentation is published separately at https://docs.lynxdb.org/.
 
@@ -8,39 +8,39 @@ The documentation is published separately at https://docs.lynxdb.org/.
 
 Source: https://lynxdb.org/
 
-[LynxDB 26.11.1 is out Release notes](https://github.com/lynxbase/lynxdb/releases/tag/v26.11.1.896-stable)
+[Query S3 without a server See how](https://lynxdb.org/blog/serverless-logs/#move-the-query-to-s3)
 
-# A log database you can pipe into
+# S3-native search and analytics
 
-Query a file or a pipe with `lynxdb query`, or run `lynxdb server` and point your shippers at it. One binary, no cluster to run, PPL in both.
+Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.
 
 [Install LynxDB](https://lynxdb.org/#install) [Read the docs](https://docs.lynxdb.org/)
 
-## Search stored logs in the Web UI
+## Keep logs on disk or in S3
 
-`lynxdb server` keeps events in columnar parts on disk and serves a search page on port 3100: a histogram of the matches, a summary of every field, a live tail and each event's fields one click away. No schema to declare first.
+Run `lynxdb server` to ingest logs as they arrive. Keep recent data on NVMe and move older partitions to S3, or use S3 as primary storage with a local cache. Search both hot and archived events in the Web UI.
 
 [Run the server](https://docs.lynxdb.org/docs/getting-started/server-mode)
 
-## How LynxDB reads and searches logs
+## How LynxDB searches your data
 
-Pipe mode and the server run one engine: the same parser, the same columnar format and the same PPL, so a query that works on a file works on the server.
+A trace lookup across a million events in 20 Parquet files on S3 took 199 ms with local NVMe indexes and 335 ms without them. [Warm medians on AWS m7gd.2xlarge](https://lynxdb.org/blog/serverless-logs/#measure-the-lifetime-of-the-cache)
 
-### Queries as PPL pipelines
+### Filter and aggregate
 
-Each command works on the rows the one before it returns. About 50 OpenSearch PPL commands, and LogsQL for queries written for VictoriaLogs.
+Find the hosts returning the most HTTP 5xx errors and separate slow requests from fast ones. Write the query as a PPL pipeline or a SQL statement.
 
 A PPL query in six steps: source=web, where status >= 500, eval slow = response\_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10
 
-### Finds fields in plain-text logs
+### Extract fields at query time
 
-JSON stays as sent; timestamps, key=value pairs, syslog and access-log lines are read at query time. A field may be a number in one service and a string in another.
+Read JSON, syslog, and plain text without defining a schema first. Pull a status code or host from the original line when you need it.
 
 A plain-text log line and the fields LynxDB extracts from it: \_time 2026-11-17 08:00:00.105, host web-03, level ERROR, status 502, msg GET /api/v1/users completed
 
-### Skips log blocks a search cannot match
+### Skip irrelevant blocks
 
-Sort keys, time partitions and token filters tell a search which blocks to leave unread, and counts kept with each part answer some queries without reading a row.
+Token filters rule out blocks before a search reads them. On S3, optional indexes let LynxDB skip Parquet pages without changing the source files.
 
 A search for one path against 48 storage blocks: three are read, the other 45 are skipped
 
@@ -84,9 +84,9 @@ AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the oth
 | **Q4** first posters | 0.0028 s | 0.757 s | 5.914 s | 3.443 s | 6.960 s |
 | **Q5** longest activity | 0.063 s | 0.805 s | 8.053 s | 3.887 s | 18.367 s |
 
-## Takes logs from the shippers you run
+## Stream logs from your existing shippers
 
-An existing shipper only needs LynxDB's address. Elasticsearch bulk, OTLP, Splunk HEC, Loki push and syslog arrive on their usual endpoints.
+Send events over OTLP, Elasticsearch bulk, Splunk HEC, Loki push, or syslog. Already writing Parquet to S3? [Index new files with SQS or Kafka](https://lynxdb.org/blog/lake-indexing/)
 
 Kubernetes through Fluent Bit, Docker through its syslog driver, the OpenTelemetry Collector, Vector, Fluent Bit, Filebeat, Logstash, Splunk HEC senders, syslog daemons and files send logs to lynxdb server, which stores the 482 GB of JSON in JSONBench in 92.7 GB and answers PPL queries over them
 
@@ -113,7 +113,7 @@ Kubernetes through Fluent Bit, Docker through its syslog driver, the OpenTelemet
 
 ## Install LynxDB
 
-One static binary with no runtime dependencies, for Linux, macOS and Windows on amd64, arm64 and armv7. Apache 2.0 licensed.
+One open-source binary for Linux, macOS, and Windows. For SQL, `--lake`, and S3 storage, use the Go tab to build from `main`.
 
 [Read the installation guide](https://docs.lynxdb.org/docs/getting-started/install)
 
@@ -143,16 +143,15 @@ go install \
   github.com/lynxbase/lynxdb/cmd/lynxdb@main
 ```
 
-Needs Go 1.26 or later and builds the tip of main.
+Requires Go 1.27 or later. Builds the CLI and server in one binary.
 
 Check the binary
 
 ```console
 $ lynxdb version --short
-26.11.1.896
 ```
 
-Stable 26.11.1.896 · 23 November 2026 [All releases](https://github.com/lynxbase/lynxdb/releases)
+Apache 2.0 license [All releases](https://github.com/lynxbase/lynxdb/releases)
 
 ### [Query a log file without a server](https://docs.lynxdb.org/docs/getting-started/pipe-mode)
 
@@ -168,11 +167,11 @@ $ lynxdb server
 $ lynxdb ingest access.log --index web
 ```
 
-### [Read the PPL guide](https://docs.lynxdb.org/docs/ppl/overview)
+### [Count events in Parquet on S3](https://lynxdb.org/blog/serverless-logs/#move-the-query-to-s3)
 
 ```console
-$ lynxdb query \
-    'source=web | top 10 uri'
+$ lynxdb sql --lake s3://my-bucket/logs/ \
+    'SELECT count(*) FROM main'
 ```
 
 
