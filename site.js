@@ -1,15 +1,4 @@
-// The block grid is drawn from fixed data so every visit shows the same picture; the Web UI is webui.js.
 (() => {
-  const grid = document.querySelector('.eg__grid');
-  if (grid) {
-    const read = new Set([9, 26, 41]);
-    for (let n = 0; n < 48; n++) {
-      const i = document.createElement('i');
-      if (read.has(n)) i.className = 'r';
-      grid.append(i);
-    }
-  }
-
   // Follow the same stable channel as install.sh. The pinned HTML links also work
   // on previews and if release metadata is unavailable.
   async function refreshDownloads(installer) {
@@ -45,9 +34,37 @@
       for (const button of installer.querySelectorAll('[role="tab"]')) {
         button.setAttribute('aria-selected', String(button.id === tab));
       }
-      if (location.origin === 'https://lynxdb.org') refreshDownloads(installer).catch(() => {});
     }
   }
+
+  // The stylesheet's media query also controls loading. A resized desktop can
+  // enter the full layout later without navigating or starting a second demo.
+  const reading = matchMedia(document.getElementById('reading-layout').media);
+  let loaded = false;
+  function syncLayout() {
+    document.documentElement.dataset.motion = reading.matches ? 'off' : '';
+    if (reading.matches || loaded) return;
+    loaded = true;
+    import('./assets/motion/motion.js');
+    import('./assets/layout/layout.js');
+    import('./hero-river.js');
+    import('./hero.js');
+    import('./webui.js');
+    import('./ingest.js');
+
+    const grid = document.querySelector('.eg__grid');
+    const read = new Set([9, 26, 41]);
+    for (let n = 0; n < 48; n++) {
+      const i = document.createElement('i');
+      if (read.has(n)) i.className = 'r';
+      grid.append(i);
+    }
+    if (installer && !installer.classList.contains('is-mobile') && location.origin === 'https://lynxdb.org') {
+      refreshDownloads(installer).catch(() => {});
+    }
+  }
+  reading.addEventListener('change', syncLayout);
+  syncLayout();
 
   const status = document.querySelector('[data-copy-status]');
   document.querySelectorAll('[data-copy]').forEach(btn => {
