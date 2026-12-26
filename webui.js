@@ -12,6 +12,7 @@
 */
 import ui from './assets/ui/ui.js';
 import { figureLoop } from './loop.js';
+import { queryHTML } from './query-syntax.js';
 import DATA from './webui-data.js';
 
 const OUT = 'cubic-bezier(.2, 0, 0, 1)', INOUT = 'cubic-bezier(.4, 0, .2, 1)';
@@ -26,7 +27,7 @@ const SELECTED = ['host', 'level', 'status'], AVAILABLE = ['method', 'path', 'us
 const START = [{ f: 'status', op: '>=', v: 500 }], HOST = { f: 'host', op: '=', v: 'api-02' };
 // bar widths for the histogram and tick spacing for its axis
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map(s => s * 1e3);
-const ROW_H = 26, HEAD_H = 28, PHONE_PAGE = 10, BARS = 60;
+const ROW_H = 32, HEAD_H = 32, PHONE_PAGE = 10, BARS = 60;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const base = Date.parse(DATA.base), EVENTS = [];
@@ -103,12 +104,10 @@ function init(cx) {
   const presetBtns = [...el.presets.querySelectorAll('.cx__preset')];
 
   /* ------------------------------------------------------------ the query text */
-  const paint = text => esc(text)
-    .replace(/\b(source|where|and|fields)\b|(&quot;[^\n]*?(?:&quot;|(?=\n|\u0001|$)))/g, (m, k, s) => (k ? `<span class="t-k">${k}</span>` : `<span class="t-s">${s}</span>`))
-    .replace('\u0001', '<span class="cx__caret"></span>');
   const setCode = (lines, caretLine = -1) => {
     el.ln.textContent = lines.map((l, i) => i + 1).join('\n');
-    el.code.innerHTML = paint(lines.map((l, i) => (i === caretLine ? l + '\u0001' : l)).join('\n'));
+    el.code.innerHTML = lines.map((line, i) =>
+      queryHTML(line) + (i === caretLine ? '<span class="cx__caret"></span>' : '')).join('\n');
   };
 
   /* ------------------------------------------------------------ the search */

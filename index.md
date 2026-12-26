@@ -6,7 +6,7 @@ Source: https://lynxdb.org/
 
 Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.
 
-[Install LynxDB](https://lynxdb.org/#install) [Read the docs](https://docs.lynxdb.org/)
+[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/) [Install LynxDB](https://lynxdb.org/#install)
 
 ## Keep logs on disk or in S3
 
@@ -76,50 +76,37 @@ AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the oth
 | **Q4** first posters | 0.0028 s | 0.757 s | 5.914 s | 3.443 s | 6.960 s |
 | **Q5** longest activity | 0.063 s | 0.805 s | 8.053 s | 3.887 s | 18.367 s |
 
-## Stream logs from your existing shippers
+## Search a petabyte of logs in S3
 
-Send events over OTLP, Elasticsearch bulk, Splunk HEC, Loki push, or syslog. Already writing Parquet to S3? [Index new files with SQS or Kafka](https://lynxdb.org/blog/lake-indexing/)
+Keep Parquet files in your bucket. Configure S3 to notify SQS when new files arrive. LynxDB writes a small index beside the data. [How the S3 indexer works](https://lynxdb.org/blog/lake-indexing/)
 
-Kubernetes through Fluent Bit, Docker through its syslog driver, the OpenTelemetry Collector, Vector, Fluent Bit, Filebeat, Logstash, Splunk HEC senders, syslog daemons and files send logs to lynxdb server, which stores the 482 GB of JSON in JSONBench in 92.7 GB and answers PPL queries over them
+Example workload: 1 PB of Parquet in one S3 bucket across six datasets. The lake indexer reads the files named in SQS notifications and writes `.lxidx` sidecars to S3.
 
-*   Kubernetes Fluent Bit
-*   Docker syslog driver
-*   OpenTelemetry OTLP
-*   Vector \_bulk
-*   Fluent Bit \_bulk
-*   Filebeat \_bulk
-*   Splunk HEC HEC
-*   Syslog UDP, TCP
+## Start with one log file
 
-*   NDJSON
-*   CSV
-*   Elasticsearch \_bulk
-*   OTLP/HTTP
-*   OTLP/gRPC
-*   Splunk HEC
-*   RFC 5424 syslog
-*   RFC 3164 syslog
-*   Combined access logs
-*   key=value pairs
-*   Plain text lines
+Install LynxDB and query a local file without a server. For SQL, `--lake` and S3 storage, build from `main` with Go.
 
-## Install LynxDB
-
-One open-source binary for Linux, macOS, and Windows. For SQL, `--lake`, and S3 storage, use the Go tab to build from `main`.
-
-[Read the installation guide](https://docs.lynxdb.org/docs/getting-started/install)
+[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/)
 
 ```shell
 curl -fsSL https://lynxdb.org/install.sh | sh
 ```
 
-Picks the archive for your architecture and checks it against the release's SHA256SUMS.
+Download [x86\_64](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-amd64.tar.gz) [ARM64](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-arm64.tar.gz) [ARMv7](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-armv7.tar.gz)
 
 ```shell
 brew install lynxbase/tap/lynxdb
 ```
 
-One formula per release line too, such as lynxdb@26.11.
+Download [Apple Silicon](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-darwin-arm64.tar.gz) [Intel](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-darwin-amd64.tar.gz)
+
+Download [Windows x64 (.zip)](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-windows-amd64.zip)
+
+Unzip the archive and open PowerShell in the extracted folder.
+
+```shell
+.\lynxdb.exe version --short
+```
 
 ```shell
 docker run -d -p 3100:3100 \
@@ -128,22 +115,23 @@ docker run -d -p 3100:3100 \
   --addr 0.0.0.0:3100 --data-dir /data
 ```
 
-Images for linux/amd64 and linux/arm64. Data stays on the volume.
+Runs the server on port 3100 with a persistent data volume.
 
 ```shell
-go install \
-  github.com/lynxbase/lynxdb/cmd/lynxdb@main
+go install github.com/lynxbase/lynxdb/cmd/lynxdb@main
 ```
 
-Requires Go 1.27 or later. Builds the CLI and server in one binary.
+Requires Go 1.27 or later. Builds the CLI and server from main.
 
-Check the binary
-
-```console
-$ lynxdb version --short
+```shell
+git clone https://github.com/lynxbase/lynxdb.git
+cd lynxdb
+go build -o lynxdb ./cmd/lynxdb/
 ```
 
-Apache 2.0 license [All releases](https://github.com/lynxbase/lynxdb/releases)
+Clone from GitHub and build locally with Go 1.27 or later.
+
+[Installation guide](https://docs.lynxdb.org/docs/getting-started/install/) [All releases](https://github.com/lynxbase/lynxdb/releases)
 
 ### [Query a log file without a server](https://docs.lynxdb.org/docs/getting-started/pipe-mode)
 

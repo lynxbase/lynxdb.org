@@ -65,7 +65,7 @@
 <link rel="stylesheet" href="assets/motion/motion.css">
 <link rel="stylesheet" href="assets/layout/layout.css">
 <link rel="stylesheet" href="assets/icons/icon.css">
-<script>(() => { let t = null; try { t = localStorage.getItem('lynxdb-theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })()</script>
+<script src="theme.js?v=3"></script>
 <style>
 :root {
   --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
@@ -81,22 +81,16 @@
 }
 </style>
 <link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="ingest.css">
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
-<link rel="modulepreload" href="assets/moments/moments.js">
-<link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="modulepreload" href="assets/moments/marquee-row/moment.js">
 </head>
 <body>
-<!-- type: software
-     deal: hero centred (dealt triptych; the brief pins the ollama.com and duckdb.org centred hero), nav nav-centre
-     (dealt nav-cards; no photographs), close the head row of close-word without the name (the six-letter name set
-     from line to line needs about 390px of type, which a one-screen footer with its links cannot hold), footer
-     footer-columns, rhythm surface-pairs, buttons solid as 40px pills, mark the client's faceted lynx, grounds flat (white panels
-     with stone hairlines: the brief pins a flat page), palette the client's own (LynxDB stone and moss), type Geist
-     with JetBrains Mono (the client's faces), no shader effect
-     moments: marquee-row, the last row of #ingest -->
-
+<a class="series-strip" href="blog/s3-storage/">
+  <strong>LynxDB on S3</strong>
+  <span class="series-strip__detail">Four articles on storage, indexing and query performance.</span>
+  <span class="series-strip__link">Read the series<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></span>
+</a>
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">Skip to content</a>
@@ -107,7 +101,7 @@
       <div class="nav__item"><a class="nav__link" href="#benchmark">Benchmark</a></div>
       <div class="nav__item"><a class="nav__link" href="#ingest">Ingest</a></div>
       <div class="nav__item">
-        <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <a class="nav__link" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu">
           <div class="wrap grid">
             <div class="menu-col span-3">
@@ -145,7 +139,7 @@
         <a class="pill" href="blog/serverless-logs/#move-the-query-to-s3"><span>Query S3 without a server</span><span class="muted pill__more">See how</span></a>
         <h1 id="hero-h"><img class="h1-mark" data-mark src="img/lynxdb-mark-faceted-on-light.svg" alt="" width="44" height="60"> S3-native search and analytics</h1>
         <p class="hero__lead">Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://docs.lynxdb.org/">Read the docs</a></div>
+        <div class="btn-row"><a class="btn btn--primary" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#install">Install LynxDB</a></div>
       </div>
       <div class="hero__window" data-ui-pause-host>
         <div class="bx" data-ui="" role="img" aria-label="A terminal on the JSONBench machine, an AWS m6i.8xlarge: LynxDB loads 1,000,000,000 Bluesky events from 1,000 files in 6 minutes 34 seconds, merges them in 7 minutes 10 seconds into 92.7 GB on disk, and answers the benchmark's five queries in 1 to 63 milliseconds, skipping the blocks a query cannot match">
@@ -331,13 +325,13 @@
           <div class="panel eg">
             <div class="eg__ui" data-ui="" role="img" aria-label="A PPL query in six steps: source=web, where status >= 500, eval slow = response_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10">
 <pre class="eg__code"><span class="t-k">source</span>=web
-| <span class="t-k">where</span> status &gt;= 500
+| <span class="t-k">where</span> status &gt;= <span class="t-n">500</span>
 | <span class="t-k">eval</span> slow =
-    response_time &gt; 500
+    response_time &gt; <span class="t-n">500</span>
 | <span class="t-k">stats</span> <span class="t-f">count()</span> <span class="t-k">as</span> errors
     <span class="t-k">by</span> host, slow
 | <span class="t-k">sort</span> - errors
-| <span class="t-k">head</span> 10</pre>
+| <span class="t-k">head</span> <span class="t-n">10</span></pre>
             </div>
           </div>
         </article>
@@ -362,7 +356,7 @@
           <p>Token filters rule out blocks before a search reads them. On S3, optional indexes let LynxDB skip Parquet pages without changing the source files.</p>
           <div class="panel eg">
             <div class="eg__ui eg--blocks" data-ui="" role="img" aria-label="A search for one path against 48 storage blocks: three are read, the other 45 are skipped">
-              <div class="eg__q"><span class="t-k">where</span> path = "/api/v1/health"</div>
+              <div class="eg__q"><span class="t-k">where</span> path = <span class="t-s">"/api/v1/health"</span></div>
               <div class="eg__grid"></div>
               <div class="eg__key"><span><i class="r"></i>read</span><span><i></i>skipped</span></div>
             </div>
@@ -430,109 +424,68 @@
   <section class="section" id="ingest" aria-labelledby="ingest-h">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="ingest-h">Stream logs from your existing shippers</h2>
-        <p>Send events over OTLP, Elasticsearch bulk, Splunk HEC, Loki push, or syslog. Already writing Parquet to S3? <a class="link" href="blog/lake-indexing/">Index new files with SQS or Kafka</a></p>
+        <h2 id="ingest-h">Search a petabyte of logs in S3</h2>
+        <p>Keep Parquet files in your bucket. Configure S3 to notify SQS when new files arrive. LynxDB writes a small index beside the data. <a class="link" href="blog/lake-indexing/">How the S3 indexer works</a></p>
       </div>
-      <div class="panel ingest__dg">
-        <div class="ig" data-ui="" role="img" aria-label="Kubernetes through Fluent Bit, Docker through its syslog driver, the OpenTelemetry Collector, Vector, Fluent Bit, Filebeat, Logstash, Splunk HEC senders, syslog daemons and files send logs to lynxdb server, which stores the 482 GB of JSON in JSONBench in 92.7 GB and answers PPL queries over them">
-          <svg class="ig__wires" aria-hidden="true"></svg>
-          <ul class="ig__src">
-            <li data-at="POST /_bulk"><img src="assets/icons/kubernetes.svg" alt="" width="20" height="20" loading="lazy"><b>Kubernetes</b><span>Fluent Bit DaemonSet</span></li>
-            <li data-at="UDP, TCP :5514"><img src="assets/icons/docker.svg" alt="" width="20" height="20" loading="lazy"><b>Docker</b><span>syslog driver</span></li>
-            <li data-at="OTLP :4318, :4317"><img src="assets/icons/opentelemetry.svg" alt="" width="20" height="20" loading="lazy"><b>OpenTelemetry</b><span>OTLP</span></li>
-            <li data-at="POST /_bulk"><img src="assets/icons/vector.svg" alt="" width="20" height="20" loading="lazy"><b>Vector</b><span>_bulk</span></li>
-            <li data-at="POST /_bulk"><img src="assets/icons/fluentbit.svg" alt="" width="20" height="20" loading="lazy"><b>Fluent Bit</b><span>_bulk</span></li>
-            <li data-at="POST /_bulk"><img class="ic-mono" src="assets/icons/filebeat.svg" alt="" width="20" height="20" loading="lazy"><b>Filebeat</b><span>_bulk</span></li>
-            <li data-at="POST /_bulk"><img class="ic-mono" src="assets/icons/logstash.svg" alt="" width="20" height="20" loading="lazy"><b>Logstash</b><span>_bulk</span></li>
-            <li data-at="POST /services/collector/event"><img class="ic-mono" src="assets/icons/splunk.svg" alt="" width="20" height="20" loading="lazy"><b>Splunk HEC</b><span>HEC</span></li>
-            <li data-at="UDP, TCP :5514"><img class="ic-mono" src="assets/icons/ui-server.svg" alt="" width="20" height="20" loading="lazy"><b>Syslog</b><span>UDP, TCP</span></li>
-            <li data-at="POST /api/v1/ingest"><img class="ic-mono" src="assets/icons/ui-file-text.svg" alt="" width="20" height="20" loading="lazy"><b>Files</b><span>lynxdb ingest</span></li>
-          </ul>
-          <div class="ig__core">
-            <div class="ig__node"><img src="img/lynxdb-mark-faceted-on-dark.svg" alt="" width="22" height="30" loading="lazy"><b>lynxdb server</b><span class="ig__at">HTTP :3100 · OTLP :4318 · syslog :5514</span></div>
-            <div class="ig__disk">
-              <div class="ig__dhead"><b>On disk</b><span>JSONBench, 1B events</span></div>
-              <div class="ig__size"><span>JSON</span><i style="--w: 100%"></i><b>482 GB</b></div>
-              <div class="ig__size"><span>gzip</span><i style="--w: 27.8%"></i><b>134 GB</b></div>
-              <div class="ig__size is-lx"><span>LynxDB</span><i style="--w: 19.2%"></i><b>92.7 GB</b></div>
-            </div>
-          </div>
-          <div class="ig__q" data-ui-pause-host>
-            <div class="ig__qhead"><b>PPL</b><span>source=web · 1,000 events</span></div>
-            <ol class="ig__list">
-              <li class="is-on">stats count() by level</li>
-              <li>where status &gt;= 500 | top 3 host</li>
-              <li>where response_time &gt; 700 | top 3 path</li>
-              <li>top 3 path</li>
-              <li>top 3 user</li>
-              <li>where path = "/api/v1/search" | top 3 status</li>
-              <li>stats sum(bytes) as b by user | sort - b</li>
-              <li>where level = "ERROR" | top 3 host</li>
-            </ol>
-            <div class="ig__res"><div><span>ERROR</span><i style="--w: 81.9%"></i><b>294</b></div><div><span>INFO</span><i style="--w: 100.0%"></i><b>359</b></div><div><span>WARN</span><i style="--w: 96.7%"></i><b>347</b></div></div>
-          </div>
-        </div>
-      </div>
-      <ul class="ingest__list">
-        <li><img src="assets/icons/kubernetes.svg" alt="" width="28" height="28" loading="lazy"><span>Kubernetes<small>Fluent Bit</small></span></li>
-        <li><img src="assets/icons/docker.svg" alt="" width="28" height="28" loading="lazy"><span>Docker<small>syslog driver</small></span></li>
-        <li><img src="assets/icons/opentelemetry.svg" alt="" width="28" height="28" loading="lazy"><span>OpenTelemetry<small>OTLP</small></span></li>
-        <li><img src="assets/icons/vector.svg" alt="" width="28" height="28" loading="lazy"><span>Vector<small>_bulk</small></span></li>
-        <li><img src="assets/icons/fluentbit.svg" alt="" width="28" height="28" loading="lazy"><span>Fluent Bit<small>_bulk</small></span></li>
-        <li><img class="ic-mono" src="assets/icons/filebeat.svg" alt="" width="28" height="28" loading="lazy"><span>Filebeat<small>_bulk</small></span></li>
-        <li><img class="ic-mono" src="assets/icons/splunk.svg" alt="" width="28" height="28" loading="lazy"><span>Splunk HEC<small>HEC</small></span></li>
-        <li><img class="ic-mono" src="assets/icons/ui-server.svg" alt="" width="28" height="28" loading="lazy"><span>Syslog<small>UDP, TCP</small></span></li>
-      </ul>
-      <div class="ingest__formats" data-moment="marquee-row" data-moment-opts='{"speed": 32, "gap": 40}'>
-        <ul class="mo-mq__track">
-          <li>NDJSON</li><li>CSV</li><li>Elasticsearch _bulk</li><li>OTLP/HTTP</li><li>OTLP/gRPC</li><li>Splunk HEC</li><li>RFC 5424 syslog</li><li>RFC 3164 syslog</li><li>Combined access logs</li><li>key=value pairs</li><li>Plain text lines</li>
-        </ul>
+      <div class="ingest-study">
+        <p>Example workload: 1 PB of Parquet in one S3 bucket across six datasets. The lake indexer reads the files named in SQS notifications and writes <code>.lxidx</code> sidecars to S3.</p>
       </div>
     </div>
   </section>
 
   <section class="section" id="install" aria-labelledby="install-h">
     <div class="wrap">
-      <div class="grid install">
-        <div class="span-5 stack-4">
-          <h2 id="install-h">Install LynxDB</h2>
-          <p>One open-source binary for Linux, macOS, and Windows. For SQL, <code>--lake</code>, and S3 storage, use the Go tab to build from <code>main</code>.</p>
-          <a class="link" href="https://docs.lynxdb.org/docs/getting-started/install">Read the installation guide</a>
+      <div class="install">
+        <div class="install__intro stack-4">
+          <h2 id="install-h">Start with one log file</h2>
+          <p>Install LynxDB and query a local file without a server. For SQL, <code>--lake</code> and S3 storage, build from <code>main</code> with Go.</p>
+          <a class="btn btn--primary" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
         </div>
-        <div class="span-6 start-7 card get" data-ui="">
-          <div class="tabs get__tabs" role="tablist" aria-label="Install method">
-            <button class="tab" type="button" role="tab" id="t-shell" aria-controls="p-shell" aria-selected="true">Shell</button>
-            <button class="tab" type="button" role="tab" id="t-brew" aria-controls="p-brew" aria-selected="false">Homebrew</button>
-            <button class="tab" type="button" role="tab" id="t-docker" aria-controls="p-docker" aria-selected="false">Docker</button>
-            <button class="tab" type="button" role="tab" id="t-go" aria-controls="p-go" aria-selected="false">Go</button>
+        <div class="get" data-ui="">
+          <div class="tabs get__tabs" role="tablist" aria-label="Install LynxDB">
+            <button type="button" class="tab" id="t-linux" role="tab" aria-selected="true" aria-controls="p-linux"><img src="assets/icons/install/linux.svg" alt="" width="18" height="18">Linux</button>
+            <button type="button" class="tab" id="t-macos" role="tab" aria-selected="false" aria-controls="p-macos"><img src="assets/icons/install/macos.svg" alt="" width="18" height="18">macOS</button>
+            <button type="button" class="tab" id="t-windows" role="tab" aria-selected="false" aria-controls="p-windows"><img src="assets/icons/install/windows.svg" alt="" width="18" height="18">Windows</button>
+            <button type="button" class="tab" id="t-docker" role="tab" aria-selected="false" aria-controls="p-docker"><img src="assets/icons/install/docker.svg" alt="" width="18" height="18">Docker</button>
+            <button type="button" class="tab" id="t-go" role="tab" aria-selected="false" aria-controls="p-go"><img src="assets/icons/install/go.svg" alt="" width="18" height="18">Go</button>
+            <button type="button" class="tab" id="t-github" role="tab" aria-selected="false" aria-controls="p-github"><img src="assets/icons/install/github.svg" alt="" width="18" height="18">GitHub</button>
           </div>
           <div class="get__panels">
-            <div role="tabpanel" id="p-shell" aria-labelledby="t-shell">
-              <div class="cmd"><code>curl -fsSL https://lynxdb.org/install.sh | sh</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the shell command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
-              <p class="get__note">Picks the archive for your architecture and checks it against the release's SHA256SUMS.</p>
+            <div role="tabpanel" id="p-linux" aria-labelledby="t-linux">
+              <div class="cmd"><code><b>curl</b> <i>-fsSL</i> <a href="https://lynxdb.org/install.sh">https://lynxdb.org/install.sh</a> <em>|</em> <b>sh</b></code><button class="cmd__copy" type="button" data-copy aria-label="Copy shell command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+              <div class="get__files"><span>Download</span> <a data-archive="linux-amd64.tar.gz" href="https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-amd64.tar.gz">x86_64</a> <a data-archive="linux-arm64.tar.gz" href="https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-arm64.tar.gz">ARM64</a> <a data-archive="linux-armv7.tar.gz" href="https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-armv7.tar.gz">ARMv7</a></div>
             </div>
-            <div role="tabpanel" id="p-brew" aria-labelledby="t-brew" hidden>
-              <div class="cmd"><code>brew install lynxbase/tap/lynxdb</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the Homebrew command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
-              <p class="get__note">One formula per release line too, such as lynxdb@26.11.</p>
+            <div role="tabpanel" id="p-macos" aria-labelledby="t-macos" hidden>
+              <div class="cmd"><code><b>brew</b> install lynxbase/tap/lynxdb</code><button class="cmd__copy" type="button" data-copy aria-label="Copy Homebrew command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+              <div class="get__files"><span>Download</span> <a data-archive="darwin-arm64.tar.gz" href="https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-darwin-arm64.tar.gz">Apple Silicon</a> <a data-archive="darwin-amd64.tar.gz" href="https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-darwin-amd64.tar.gz">Intel</a></div>
+            </div>
+            <div role="tabpanel" id="p-windows" aria-labelledby="t-windows" hidden>
+              <div class="get__files"><span>Download</span> <a data-archive="windows-amd64.zip" href="https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-windows-amd64.zip">Windows x64 (.zip)</a></div>
+              <p class="get__note">Unzip the archive and open PowerShell in the extracted folder.</p>
+              <div class="cmd"><code><b>.&#92;lynxdb.exe</b> version <i>--short</i></code><button class="cmd__copy" type="button" data-copy aria-label="Copy Windows version check"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
             </div>
             <div role="tabpanel" id="p-docker" aria-labelledby="t-docker" hidden>
-              <div class="cmd"><code>docker run -d -p 3100:3100 \
-  -v lynxdb-data:/data \
+              <div class="cmd"><code><b>docker</b> run <i>-d -p</i> 3100:3100 \
+  <i>-v</i> lynxdb-data:/data \
   ghcr.io/lynxbase/lynxdb server \
-  --addr 0.0.0.0:3100 --data-dir /data</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the Docker command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
-              <p class="get__note">Images for linux/amd64 and linux/arm64. Data stays on the volume.</p>
+  <i>--addr</i> 0.0.0.0:3100 <i>--data-dir</i> /data</code><button class="cmd__copy" type="button" data-copy aria-label="Copy Docker command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+              <p class="get__note">Runs the server on port 3100 with a persistent data volume.</p>
             </div>
             <div role="tabpanel" id="p-go" aria-labelledby="t-go" hidden>
-              <div class="cmd"><code>go install \
-  github.com/lynxbase/lynxdb/cmd/lynxdb@main</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the Go command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
-              <p class="get__note">Requires Go 1.27 or later. Builds the CLI and server in one binary.</p>
+              <div class="cmd"><code><b>go</b> install github.com/lynxbase/lynxdb/cmd/lynxdb@main</code><button class="cmd__copy" type="button" data-copy aria-label="Copy Go install command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+              <p class="get__note">Requires Go 1.27 or later. Builds the CLI and server from main.</p>
+            </div>
+            <div role="tabpanel" id="p-github" aria-labelledby="t-github" hidden>
+              <div class="cmd"><code><b>git</b> clone https://github.com/lynxbase/lynxdb.git
+<b>cd</b> lynxdb
+<b>go</b> build <i>-o</i> lynxdb ./cmd/lynxdb/</code><button class="cmd__copy" type="button" data-copy aria-label="Copy GitHub build commands"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+              <p class="get__note">Clone from GitHub and build locally with Go 1.27 or later.</p>
             </div>
           </div>
-          <div class="get__check">
-            <p class="get__label">Check the binary</p>
-            <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb version --short</pre>
+          <div class="get__meta">
+            <a href="https://docs.lynxdb.org/docs/getting-started/install/">Installation guide</a>
+            <a href="https://github.com/lynxbase/lynxdb/releases">All releases</a>
           </div>
-          <div class="get__meta"><span>Apache 2.0 license</span><a href="https://github.com/lynxbase/lynxdb/releases">All releases</a></div>
           <span class="sr-only" role="status" data-copy-status></span>
         </div>
       </div>
@@ -540,7 +493,7 @@
         <a class="card card--open next__card span-4" href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">
           <h3>Query a log file without a server</h3>
           <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb query --file app.log \
-    'stats count() by level'</pre>
+    '<span class="t-k">stats</span> <span class="t-f">count</span>() <span class="t-k">by</span> level'</pre>
         </a>
         <a class="card card--open next__card span-4" href="https://docs.lynxdb.org/docs/getting-started/server-mode">
           <h3>Load a log file into the server</h3>
@@ -550,25 +503,15 @@
         <a class="card card--open next__card span-4" href="blog/serverless-logs/#move-the-query-to-s3">
           <h3>Count events in Parquet on S3</h3>
           <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb sql --lake s3://my-bucket/logs/ \
-    'SELECT count(*) FROM main'</pre>
+    '<span class="t-k">SELECT</span> <span class="t-f">count</span>(*) <span class="t-k">FROM</span> main'</pre>
         </a>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="footer closing" id="contact" aria-labelledby="close-h">
+<footer class="footer closing" id="contact" aria-label="Site links">
   <div class="wrap">
-    <div class="closing__cta close--word">
-      <div class="section-head">
-        <h2 id="close-h">Start with one log file</h2>
-        <p class="t-lead">Install the binary, then pipe a file into <code>lynxdb query</code>.</p>
-        <div class="close__row">
-          <div class="cmd close__cmd" data-ui=""><code>curl -fsSL https://lynxdb.org/install.sh | sh</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the install command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
-          <a class="btn btn--primary" href="#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-        </div>
-      </div>
-    </div>
     <div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
@@ -588,6 +531,13 @@
       </div>
       <div class="footer__legal">
         <span>&copy; 2026 LynxDB &nbsp; <a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a> &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="policy-links" aria-label="Policies">
+          <a href="privacy/">Privacy policy</a>
+          <a href="cookies/">Cookie policy</a>
+          <button type="button" data-privacy-settings hidden>Cookie settings</button>
+          <a href="code-of-conduct/">Code of conduct</a>
+          <a href="trademark/">Trademark use</a>
+        </nav>
         <nav class="footer__profiles" aria-label="LynxDB social accounts">
           <a rel="me" href="https://bsky.app/profile/lynxdb.org">Bluesky</a>
           <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
@@ -597,13 +547,13 @@
   </div>
 </footer>
 
+<script type="module" src="site.js?v=2"></script>
 <script type="module" src="assets/system.js"></script>
 <script type="module" src="assets/motion/motion.js"></script>
 <script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="hero-river.js"></script>
 <script type="module" src="hero.js"></script>
 <script type="module" src="webui.js"></script>
 <script type="module" src="ingest.js"></script>
-<script type="module" src="theme.js"></script>
-<script src="site.js" defer></script>
 </body>
 </html>

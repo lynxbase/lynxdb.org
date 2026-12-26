@@ -10,6 +10,45 @@
     }
   }
 
+  // Follow the same stable channel as install.sh. The pinned HTML links also work
+  // on previews and if release metadata is unavailable.
+  async function refreshDownloads(installer) {
+    const base = 'https://dl.lynxdb.org';
+    const read = async path => {
+      const response = await fetch(base + path);
+      return response.ok ? (await response.text()).trim() : '';
+    };
+    const version = await read('/channels/stable');
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(version)) return;
+    const tag = await read('/versions/' + version);
+    if (tag !== 'v' + version + '-stable' && tag !== 'v' + version + '-lts') return;
+    for (const link of installer.querySelectorAll('[data-archive]')) {
+      link.href = base + '/dist/' + tag + '/lynxdb-' + version + '-' + link.dataset.archive;
+    }
+  }
+
+  const installer = document.querySelector('#install .get');
+  if (installer) {
+    const { userAgent, userAgentData, platform, maxTouchPoints } = navigator;
+    const mobile = userAgentData?.mobile || /Android|iPhone|iPod|iPad|Mobile/i.test(userAgent)
+      || (platform === 'MacIntel' && maxTouchPoints > 1);
+    if (mobile) {
+      installer.classList.add('is-mobile');
+      const panel = installer.querySelector('#p-linux');
+      panel.removeAttribute('role');
+      panel.removeAttribute('aria-labelledby');
+    } else {
+      // Seed the selection before system.js initializes the panels and motion.js
+      // positions the indicator, without firing a synthetic click.
+      const os = userAgent.match(/Windows|Macintosh|Mac OS X|Linux/i)?.[0] || userAgentData?.platform || platform;
+      const tab = /^Mac/i.test(os) ? 't-macos' : /^Win/i.test(os) ? 't-windows' : 't-linux';
+      for (const button of installer.querySelectorAll('[role="tab"]')) {
+        button.setAttribute('aria-selected', String(button.id === tab));
+      }
+      if (location.origin === 'https://lynxdb.org') refreshDownloads(installer).catch(() => {});
+    }
+  }
+
   const status = document.querySelector('[data-copy-status]');
   document.querySelectorAll('[data-copy]').forEach(btn => {
     btn.addEventListener('click', async () => {

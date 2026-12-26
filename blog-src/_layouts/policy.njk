@@ -1,0 +1,16 @@
+---
+layout: base
+---
+<div class="wrap policies">
+  <nav aria-label="Site policies">
+    {%- for slug, label in { 'privacy': 'Privacy policy', 'cookies': 'Cookie policy', 'code-of-conduct': 'Code of conduct', 'trademark': 'Trademark use' } %}
+    <a href="../{{ slug }}/"{% if page.fileSlug == slug %} aria-current="page"{% endif %}>{{ label }}</a>
+    {%- endfor %}
+    <button type="button" data-privacy-settings hidden>Cookie settings</button>
+  </nav>
+  <article>
+    <h1>{{ title }}</h1>
+    <p class="post-meta">Updated <time datetime="2026-12-26">26 December 2026</time></p>
+    <div class="prose">{{ content | safe }}</div>
+  </article>
+</div>

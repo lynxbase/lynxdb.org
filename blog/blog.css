@@ -602,3 +602,17 @@ a.byline__author:hover, a.byline__author:focus-visible { text-decoration: underl
   .author-article img { display: none; }
   .author-article h2 { font-size: 22px; }
 }
+
+.policies { display: grid; grid-template-columns: minmax(190px, 1fr) minmax(0, 720px); gap: 7%; max-width: 1080px; align-items: start; }
+.policies nav { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; color: var(--muted); }
+.policies nav a { padding-block: 8px; }
+.policies nav [aria-current], .policies nav a:hover { color: var(--ink); }
+.policies nav [aria-current] { font-weight: 600; }
+.policies h1 { font-size: clamp(36px, 4vw, 56px); }
+.policies .post-meta { margin-top: 12px; }
+.policies .prose { line-height: 1.65; overflow-wrap: anywhere; }
+.policies .prose h2 { margin-top: 32px; font-size: clamp(22px, 2vw, 28px); }
+@media (max-width: 800px) {
+  .policies { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .policies nav { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 0 16px; font-size: 14px; }
+}
