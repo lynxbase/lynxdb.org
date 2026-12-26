@@ -1,5 +1,7 @@
 # lynxdb.org
 
+[Website](https://lynxdb.org/) · [Documentation](https://docs.lynxdb.org/) · [Engineering blog](https://lynxdb.org/blog/) · [Benchmarks](https://benchmark.lynxdb.org/systems) · [LynxDB source code](https://github.com/lynxbase/lynxdb)
+
 The LynxDB website: one static page at the repository root (`index.html`, `site.css` and a few ES
 modules) and a [Markdown blog](blog-src/README.md). `assets/` holds the page's layout and motion kit.
 
