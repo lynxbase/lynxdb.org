@@ -82,8 +82,15 @@
 </style>
 <link rel="stylesheet" href="site.css">
 <link rel="stylesheet" href="ingest.css">
-<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
-<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="stylesheet" id="reading-layout" href="reading.css" media="not all and (min-width: 1024px) and (hover: hover) and (pointer: fine)">
+<script>
+  if (matchMedia(document.getElementById('reading-layout').media).matches) {
+    document.documentElement.dataset.motion = 'off';
+  } else {
+    document.documentElement.classList.add('m-enter');
+    setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
+  }
+</script>
 </head>
 <body>
 <a class="series-strip" href="blog/s3-storage/">
@@ -142,7 +149,7 @@
         <div class="btn-row"><a class="btn btn--primary" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#install">Install LynxDB</a></div>
       </div>
       <div class="hero__window" data-ui-pause-host>
-        <div class="bx" data-ui="" role="img" aria-label="A terminal on the JSONBench machine, an AWS m6i.8xlarge: LynxDB loads 1,000,000,000 Bluesky events from 1,000 files in 6 minutes 34 seconds, merges them in 7 minutes 10 seconds into 92.7 GB on disk, and answers the benchmark's five queries in 1 to 63 milliseconds, skipping the blocks a query cannot match">
+        <div class="bx" role="img" aria-label="A terminal on the JSONBench machine, an AWS m6i.8xlarge: LynxDB loads 1,000,000,000 Bluesky events from 1,000 files in 6 minutes 34 seconds, merges them in 7 minutes 10 seconds into 92.7 GB on disk, and answers the benchmark's five queries in 1 to 63 milliseconds, skipping the blocks a query cannot match">
           <div class="bx__bar"><svg class="bx__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg><span>JSONBench · AWS m6i.8xlarge<span class="bx__commit"> · commit ad9d7e3b</span></span><span class="bx__facts">bluesky · 1,000,000,000 events · 92.7 GB</span></div>
           <div class="bx__body">
 <pre class="bx__screen"><span class="t-p">$</span> <span class="t-c">lynxdb</span> <span class="t-k">shell</span>
@@ -191,7 +198,7 @@
         </div>
       </div>
       <div class="ui app fill" data-ui-pause-host>
-        <div class="cx" data-ui="" role="group" aria-label="The LynxDB Web UI searching the 1,000 events of a web server's access log: a query with its time range, a histogram, the field list and the matching events in pages. It plays a short tour of its controls until you use one or pause it.">
+        <div class="cx" role="group" aria-label="The LynxDB Web UI searching the 1,000 events of a web server's access log: a query with its time range, a histogram, the field list and the matching events in pages. It plays a short tour of its controls until you use one or pause it.">
           <svg class="cx__sprite" aria-hidden="true" focusable="false">
             <symbol id="cx-i-chev" viewBox="0 0 16 16"><path d="M6.25 4.5 9.75 8l-3.5 3.5"/></symbol>
             <symbol id="cx-i-left" viewBox="0 0 16 16"><path d="M9.75 4.5 6.25 8l3.5 3.5"/></symbol>
@@ -323,7 +330,7 @@
           <h3>Filter and aggregate</h3>
           <p>Find the hosts returning the most HTTP 5xx errors and separate slow requests from fast ones. Write the query as a PPL pipeline or a SQL statement.</p>
           <div class="panel eg">
-            <div class="eg__ui" data-ui="" role="img" aria-label="A PPL query in six steps: source=web, where status >= 500, eval slow = response_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10">
+            <div class="eg__ui" role="img" aria-label="A PPL query in six steps: source=web, where status >= 500, eval slow = response_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10">
 <pre class="eg__code"><span class="t-k">source</span>=web
 | <span class="t-k">where</span> status &gt;= <span class="t-n">500</span>
 | <span class="t-k">eval</span> slow =
@@ -339,7 +346,7 @@
           <h3>Extract fields at query time</h3>
           <p>Read JSON, syslog, and plain text without defining a schema first. Pull a status code or host from the original line when you need it.</p>
           <div class="panel eg">
-            <div class="eg__ui" data-ui="" role="img" aria-label="A plain-text log line and the fields LynxDB extracts from it: _time 2026-11-17 08:00:00.105, host web-03, level ERROR, status 502, msg GET /api/v1/users completed">
+            <div class="eg__ui" role="img" aria-label="A plain-text log line and the fields LynxDB extracts from it: _time 2026-11-17 08:00:00.105, host web-03, level ERROR, status 502, msg GET /api/v1/users completed">
             <pre class="eg__raw">2026-11-17T08:00:00.105Z <span class="nb">host=web-03</span> level=ERROR status=502 msg="GET /api/v1/users completed"</pre>
             <dl class="eg__fields">
               <div><dt>_time</dt><dd>2026-11-17 08:00:00.105</dd></div>
@@ -355,7 +362,7 @@
           <h3>Skip irrelevant blocks</h3>
           <p>Token filters rule out blocks before a search reads them. On S3, optional indexes let LynxDB skip Parquet pages without changing the source files.</p>
           <div class="panel eg">
-            <div class="eg__ui eg--blocks" data-ui="" role="img" aria-label="A search for one path against 48 storage blocks: three are read, the other 45 are skipped">
+            <div class="eg__ui eg--blocks" role="img" aria-label="A search for one path against 48 storage blocks: three are read, the other 45 are skipped">
               <div class="eg__q"><span class="t-k">where</span> path = <span class="t-s">"/api/v1/health"</span></div>
               <div class="eg__grid"></div>
               <div class="eg__key"><span><i class="r"></i>read</span><span><i></i>skipped</span></div>
@@ -372,12 +379,14 @@
         <h2 id="benchmark-h" class="span-5">Measured on a billion events</h2>
         <div class="span-6 start-7 stack-4">
           <p class="lede">JSONBench loads 1 billion Bluesky events as JSON and times five queries over them. Its combined score weighs the hot runs at 60%, the cold run at 20%, the size on disk and the load time at 10% each. Lower is better.</p>
+          <p class="reading-only">LynxDB loaded a billion Bluesky events in 824 seconds and used 92.7 GB on disk. The five JSONBench queries took 0.18 seconds in total with a warm cache.</p>
+          <a class="reading-only link" href="blog/lynxdb-on-jsonbench/">Read the JSONBench analysis</a>
           <a class="link" href="https://github.com/lynxbase/ClickBench/tree/main/json/lynxdb">See the raw results</a>
           <p class="bench__note">AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the other rows are the results published in ClickBench.</p>
         </div>
       </div>
       <div class="grid bench">
-        <div class="bench__set span-4" data-ui="">
+        <div class="bench__set span-4">
           <div class="bench__head"><b>Combined score</b><span>log scale</span></div>
           <ol class="bench__rows">
               <li class="is-lx"><span>LynxDB</span><i style="--w: 2.0%"></i><b>×1.00</b></li>
@@ -387,7 +396,7 @@
               <li><span>OpenSearch</span><i style="--w: 100.0%"></i><b>×399.68</b></li>
           </ol>
         </div>
-        <div class="bench__set bench__set--load span-4" data-ui="">
+        <div class="bench__set bench__set--load span-4">
           <div class="bench__head"><b>Load time</b><span>log scale</span></div>
           <ol class="bench__rows">
               <li class="is-lx"><span>LynxDB</span><i style="--w: 2.0%"></i><b>824 s</b></li>
@@ -397,7 +406,7 @@
               <li><span>OpenSearch</span><i style="--w: 100.0%"></i><b>64,360 s</b></li>
           </ol>
         </div>
-        <div class="bench__set span-4" data-ui="">
+        <div class="bench__set span-4">
           <div class="bench__head"><b>Size on disk</b><span>GB</span></div>
           <ol class="bench__rows">
               <li class="is-lx"><span>LynxDB</span><i style="--w: 24.1%"></i><b>92.7</b></li>
@@ -441,7 +450,7 @@
           <p>Install LynxDB and query a local file without a server. For SQL, <code>--lake</code> and S3 storage, build from <code>main</code> with Go.</p>
           <a class="btn btn--primary" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
         </div>
-        <div class="get" data-ui="">
+        <div class="get">
           <div class="tabs get__tabs" role="tablist" aria-label="Install LynxDB">
             <button type="button" class="tab" id="t-linux" role="tab" aria-selected="true" aria-controls="p-linux"><img src="assets/icons/install/linux.svg" alt="" width="18" height="18">Linux</button>
             <button type="button" class="tab" id="t-macos" role="tab" aria-selected="false" aria-controls="p-macos"><img src="assets/icons/install/macos.svg" alt="" width="18" height="18">macOS</button>
@@ -492,17 +501,17 @@
       <div class="grid next">
         <a class="card card--open next__card span-4" href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">
           <h3>Query a log file without a server</h3>
-          <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb query --file app.log \
+          <pre class="next__term"><span class="t-p">$</span> lynxdb query --file app.log \
     '<span class="t-k">stats</span> <span class="t-f">count</span>() <span class="t-k">by</span> level'</pre>
         </a>
         <a class="card card--open next__card span-4" href="https://docs.lynxdb.org/docs/getting-started/server-mode">
           <h3>Load a log file into the server</h3>
-          <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb server
+          <pre class="next__term"><span class="t-p">$</span> lynxdb server
 <span class="t-p">$</span> lynxdb ingest access.log --index web</pre>
         </a>
         <a class="card card--open next__card span-4" href="blog/serverless-logs/#move-the-query-to-s3">
           <h3>Count events in Parquet on S3</h3>
-          <pre class="next__term" data-ui=""><span class="t-p">$</span> lynxdb sql --lake s3://my-bucket/logs/ \
+          <pre class="next__term"><span class="t-p">$</span> lynxdb sql --lake s3://my-bucket/logs/ \
     '<span class="t-k">SELECT</span> <span class="t-f">count</span>(*) <span class="t-k">FROM</span> main'</pre>
         </a>
       </div>
@@ -547,13 +556,7 @@
   </div>
 </footer>
 
-<script type="module" src="site.js?v=2"></script>
+<script type="module" src="site.js?v=3"></script>
 <script type="module" src="assets/system.js"></script>
-<script type="module" src="assets/motion/motion.js"></script>
-<script type="module" src="assets/layout/layout.js"></script>
-<script type="module" src="hero-river.js"></script>
-<script type="module" src="hero.js"></script>
-<script type="module" src="webui.js"></script>
-<script type="module" src="ingest.js"></script>
 </body>
 </html>

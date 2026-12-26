@@ -1038,3 +1038,5 @@ html[data-theme="dark"] .series-strip { background: #292929; }
   body.nav-locked .privacy-notice { display: none; }
   .series-strip ~ .nav.is-open .nav__links { position: absolute; top: 100%; bottom: auto; height: calc(100dvh - var(--nav)); padding-bottom: 280px; }
 }
+
+#top .reading-only { display: none; }

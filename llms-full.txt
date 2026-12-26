@@ -48,7 +48,9 @@ A search for one path against 48 storage blocks: three are read, the other 45 ar
 
 JSONBench loads 1 billion Bluesky events as JSON and times five queries over them. Its combined score weighs the hot runs at 60%, the cold run at 20%, the size on disk and the load time at 10% each. Lower is better.
 
-[See the raw results](https://github.com/lynxbase/ClickBench/tree/main/json/lynxdb)
+LynxDB loaded a billion Bluesky events in 824 seconds and used 92.7 GB on disk. The five JSONBench queries took 0.18 seconds in total with a warm cache.
+
+[Read the JSONBench analysis](https://lynxdb.org/blog/lynxdb-on-jsonbench/) [See the raw results](https://github.com/lynxbase/ClickBench/tree/main/json/lynxdb)
 
 AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the other rows are the results published in ClickBench.
 
