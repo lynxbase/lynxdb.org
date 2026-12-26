@@ -402,6 +402,8 @@ lynxdb sql --file auth.parquet -F table --no-stats "$(cat denied.sql)"
 
 Keep the original NDJSON and check the mapping from trace ID to service and status before relying on a converted archive. The S3 measurements below used existing Parquet inputs, independent of this local export.
 
+**Update, December 26:** [LynxDB 26.12.6.17](https://github.com/lynxbase/lynxdb/releases/tag/v26.12.6.17-stable) fixes the row-alignment bug ([#517](https://github.com/lynxbase/lynxdb/pull/517)). We repeated the example with the released Linux amd64 binary: both SQL and PPL exports preserved all four trace IDs, services, statuses and messages when read with PyArrow. Both round trips returned `api: 2` and `billing: 1`. If you exported with an affected build, regenerate the file from the original NDJSON; upgrading the binary cannot repair a previously written file.
+
 ## Move the query to S3
 
 Suppose the archive stores these fields as Parquet with an integer status column. Pick a closed day and a separate writable prefix for indexes. Give the CLI identity list and read access to that day's objects and read and write access to the index prefix. Substitute your bucket names below. Run these commands in the same region as the archive to keep cross-region transfers out of the comparison.
