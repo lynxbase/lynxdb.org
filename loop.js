@@ -85,7 +85,9 @@ export function figureLoop({ root, box, scenes, first, rest = 600, onHold = () =
     if (box && !phoneQ.matches && !reducedQ.matches) unpause = ui.pausable(box, ctl);
   }
 
-  first();
+  // A typing scene starts at an empty prompt. Static viewers get its result.
+  if (!phoneQ.matches && !reducedQ.matches && scenes[0].ready) scenes[0].ready();
+  else first();
   setButton();
   new IntersectionObserver(es => { onScreen = es[es.length - 1].intersectionRatio >= 1 / 3; update(); }, { threshold: [0, 1 / 3, 1] }).observe(root);
   document.addEventListener('visibilitychange', update);
@@ -97,7 +99,8 @@ export function figureLoop({ root, box, scenes, first, rest = 600, onHold = () =
       idx = index;
       cur = null;
       seeking = true;
-      scenes[idx].end();
+      if (can() && scenes[idx].ready) scenes[idx].ready();
+      else scenes[idx].end();
       update();
     },
     takeOver() {

@@ -1,8 +1,8 @@
 {#- The landing's close and footer (index.html), with links pointing back at the landing -#}
 {%- set copyIcon = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg>' -%}
-<footer class="footer closing blog-close" aria-labelledby="close-h">
+<footer class="footer closing blog-close" aria-label="Site links">
   <div class="wrap">
-    <div class="closing__cta close--word">
+    {% if not policy %}<div class="closing__cta close--word">
       <div class="section-head">
         <h2 id="close-h">Start with one log file</h2>
         <p class="t-lead">Install the binary, then pipe a file into <code>lynxdb query</code>.</p>
@@ -12,7 +12,7 @@
         </div>
       </div>
     </div>
-    <div class="closing__links">
+    {% endif %}<div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
           <a class="nav__logo brand" href="{{ toSite }}"><img class="brand__mark" data-mark src="{{ toSite }}img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
@@ -36,6 +36,13 @@
       </div>
       <div class="footer__legal">
         <span>&copy; 2026 LynxDB &nbsp; {% if seriesPart or profile %}Apache 2.0{% else %}<a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a>{% endif %} &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="policy-links" aria-label="Policies">
+          <a href="{{ toSite }}privacy/">Privacy policy</a>
+          <a href="{{ toSite }}cookies/">Cookie policy</a>
+          <button type="button" data-privacy-settings hidden>Cookie settings</button>
+          <a href="{{ toSite }}code-of-conduct/">Code of conduct</a>
+          <a href="{{ toSite }}trademark/">Trademark use</a>
+        </nav>
         <nav class="footer__profiles" aria-label="LynxDB social accounts">
           <a rel="me" href="https://bsky.app/profile/lynxdb.org">Bluesky</a>
           <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>

@@ -9,6 +9,10 @@ Every page of this site is also Markdown: at its address with `.md` in place of 
 - [LynxDB: S3-native search and analytics for logs and traces](https://lynxdb.org/index.md): Run SQL or PPL on local files, stdin, or Parquet and Iceberg on S3. Query data in place from the CLI or run LynxDB as a server for continuous ingest.
 - [LynxDB blog](https://lynxdb.org/blog.md): Querying logs with LynxDB, how its engine reads them, and what each release changes.
 - [Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov.md): Articles by Evgenii Orlov on the LynxDB engineering blog.
+- [Code of conduct](https://lynxdb.org/code-of-conduct.md): How to participate in LynxDB discussions, report problems privately and request a review.
+- [Cookie policy](https://lynxdb.org/cookies.md): Essential storage, optional theme preferences and Cloudflare Web Analytics on lynxdb.org.
+- [Privacy policy](https://lynxdb.org/privacy.md): How lynxdb.org handles requests, optional analytics, display preferences and messages to the maintainer.
+- [Trademark use](https://lynxdb.org/trademark.md): How to refer to LynxDB, describe a compatible product or request permission to use a project mark.
 
 ## Documentation and source
 

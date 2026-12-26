@@ -26,7 +26,7 @@
 <link rel="preload" href="../../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../../assets/system.css">
 <link rel="stylesheet" href="../../assets/motion/motion.css">
-<script>(() => { let t = null; try { t = localStorage.getItem('lynxdb-theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })()</script>
+<script src="../../theme.js?v=3"></script>
 <style>
 :root {
   --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
@@ -426,7 +426,7 @@ footer.sort_key        75</code></pre></figure>
 
 </main>
 
-<footer class="footer closing blog-close" aria-labelledby="close-h">
+<footer class="footer closing blog-close" aria-label="Site links">
   <div class="wrap">
     <div class="closing__cta close--word">
       <div class="section-head">
@@ -457,6 +457,13 @@ footer.sort_key        75</code></pre></figure>
       </div>
       <div class="footer__legal">
         <span>&copy; 2026 LynxDB &nbsp; <a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a> &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="policy-links" aria-label="Policies">
+          <a href="../../privacy/">Privacy policy</a>
+          <a href="../../cookies/">Cookie policy</a>
+          <button type="button" data-privacy-settings hidden>Cookie settings</button>
+          <a href="../../code-of-conduct/">Code of conduct</a>
+          <a href="../../trademark/">Trademark use</a>
+        </nav>
         <nav class="footer__profiles" aria-label="LynxDB social accounts">
           <a rel="me" href="https://bsky.app/profile/lynxdb.org">Bluesky</a>
           <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
@@ -469,7 +476,6 @@ footer.sort_key        75</code></pre></figure>
 </footer>
 
 
-<script type="module" src="../../theme.js"></script>
 <script type="module" src="../blog.js"></script>
 </body>
 </html>

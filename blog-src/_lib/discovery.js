@@ -235,7 +235,10 @@ export async function writeDiscovery({ directories, results, outputMode, increme
   blog.lastmod = posts.map(post => post.lastmod).sort().at(-1);
   const profiles = results.filter(result => result.url?.startsWith('/@'))
     .map(result => readPage(result.content, result.outputPath, output));
-  const pages = [home, blog, ...profiles, ...posts];
+  const policies = results.filter(result => result.inputPath.includes('/legal/'))
+    .sort((a, b) => a.inputPath.localeCompare(b.inputPath))
+    .map(result => readPage(result.content, result.outputPath, output));
+  const pages = [home, blog, ...profiles, ...posts, ...policies];
   const entry = (title, url, description) => `- ${markdownLink(title, url)}: ${description}`;
   const index = [
     '# LynxDB',
@@ -251,6 +254,7 @@ export async function writeDiscovery({ directories, results, outputMode, increme
     pageLink(home),
     pageLink(blog),
     ...profiles.map(pageLink),
+    ...policies.map(pageLink),
     '',
     '## Documentation and source',
     '',

@@ -1,128 +1,140 @@
 /*
-  What the hero's console prints: LynxDB's JSONBench run on 1,000,000,000 Bluesky events
-  (github.com/lynxbase/ClickBench/tree/main/json/lynxdb, results/20261120: m6i.8xlarge, commit
-  ad9d7e3b, 20 November 2026). The events, files, load and merge times and sizes come from that run
-  and its README (the JSON sizes from JSONBench's README); the query times are its hot times, the
-  faster of runs 2 and 3 of its result file, as in the page's benchmark section and the blog post.
-  The result rows and the block counts come from the measurement run of the same design on main
-  657aa79f at 1B (lynxdb-bench s20261125b, jobs 001 and 002, 25 November 2026): its answers and the
-  counters of its cold tries. The answers equal the published run's apart from the row of the lines
-  that are not JSON, which main refuses.
-  The console's look (the shell, its prompt, the bars, the stats line) is the landing page's design
-  of the CLI, not its current output.
-  No DOM here: hero.js plays it, and the still in index.html is printed from it (STILL).
+  Illustrative workloads for the marketing console. Times, rates, memory,
+  file ranges and hit locations are simulated, not benchmark measurements.
+  The JSONBench result uses the 1B Bluesky collection counts from the
+  measurement run on 657aa79f (lynxdb-bench s20261125b, job 001).
 */
-export const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+export const count = new Intl.NumberFormat('en').format;
 
-// PPL and shell colours: the program, flags, commands, functions, strings, numbers
-export function paint(text) {
-  return esc(text).replace(
-    /\b(lynxdb)\b|(\s--?[a-z][a-z-]*)|(\.format|\.help)\b|\b(source|where|and|in|stats|by|as|sort|head|eval|fields|explain|analyze|ingest|shell|query)\b|\b(count|distinct_count|min|max|hour)(?=\()|('[^'\n]*'?)|\b(\d[\d.]*)\b/g,
-    (m, prog, flag, meta, kw, fn, str, n) =>
-      prog ? `<span class="t-c">${prog}</span>` : flag ? `<span class="t-d">${flag}</span>` : meta ? `<span class="t-m">${meta}</span>`
-        : kw ? `<span class="t-k">${kw}</span>` : fn ? `<span class="t-f">${fn}</span>` : str ? `<span class="t-s">${str}</span>` : `<span class="t-n">${n}</span>`);
-}
+// Each example runs the same query on the same 500 MB of access events.
+// A stream is split into batches after decoding, not into parallel HTTP requests.
+const sources = [
+  ['Glob', "lynxdb query --file './logs/api-*.ndjson.gz'", '20 gzip files · ./logs/', 'Inflate gzip', 8, 156],
+  ['File', 'lynxdb query --file ./logs/api.ndjson', '1 local file · NDJSON', 'Read file', 10, 124],
+  ['HTTP', 'curl -fsSL https://example.org/api.ndjson |\n  lynxdb query --file -', 'HTTPS · standard input', 'Read stream', 4, 132],
+  ['S3', 'lynxdb query --lake s3://acme/api/', 'S3 · Parquet row groups', 'Read Parquet', 6, 148],
+  ['tar.gz', 'tar -xOzf ./logs/edge.tar.gz |\n  lynxdb query --file -', 'tar.gz · standard input', 'Extract logs', 7, 152],
+];
 
-const dim = s => `<span class="t-d">${s}</span>`;
-const num = s => `<span class="t-n">${s}</span>`;
-const ok = s => `<span class="t-ok">${s}</span>`;
-const grp = n => Math.round(n).toLocaleString('en');
-export const SHELL = 'bluesky ›';
-export const prompt = () => `<span class="t-p">${SHELL}</span> `;
-export const dollar = () => '<span class="t-p">$</span> ';
-const stat = (rows, ms, rest) => `  ${ok('●')} <b>${rows} rows</b>  <b class="t-ms">${ms} ms</b>  ${dim(rest)}`;
-const banner = () => dim('  LynxDB shell · bench:3100 · 1 index · 1,000,000,000 events · .help for commands');
+const localExamples = sources.map(([label, input, start, read, rate, peak]) => {
+  const ms = Math.round(4000 / rate);
+  return {
+    label, start, rate, peak,
+    context: 'Local execution · No server',
+    command: `${input} --format table \\
+  "where status >= 500
+   | stats count() as errors by service
+   | sort - errors"`,
+    scan: 'Parallel filter', action: 'Scan', item: 'batches', files: 500,
+    hits: [12, 38, 89, 113, 141, 196, 209, 250, 294, 319, 365, 382, 408, 467, 489],
+    key: ['No 5xx', 'HTTP 5xx'], laneCount: 'hits',
+    stats: (n, hits) => `${n} MB · ${count(n * 5000)} rows · ${hits} matched`,
+    operation: 'Errors by service',
+    stages: [[read, 0, ms], ['Filter 5xx', 18, ms + 16], ['Count & sort', ms - 42, ms + 48]],
+    result: `errors    service
+     7    gateway
+     5    payments
+     3    inventory`,
+    summary: '15 errors · 3 services',
+  };
+});
 
-/* ------------------------------------------------------------ the load: 1,000 files, 16 at a time */
-export const LOAD = { files: 1000, seconds: 394, merge: 430, rate: '2.54M' };
-export const INGEST_CMD = "lynxdb ingest 'bluesky/file_*.json.gz' --index bluesky --parallel 16";
-const mmss = s => `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
-// a progress bar w characters wide, k of it done (drawn in CSS, so the columns after it stay put)
-const bar = (k, w) => `<span class="bx__pb" style="--w: ${w}; --k: ${k.toFixed(3)}"></span>`;
-// x: files done so far (0 to 1,000, fractional); the 16 streams are evenly out of step, so the files in
-// flight are x+1 to x+16 and the one k places behind the first is (15 - k + frac(x)) / 16 done
-export function ingest(x) {
-  const done = Math.floor(x), f = x - done, lanes = [0, 4, 8, 12, 15];
-  const out = [
-    `  ${dim('index')}  bluesky   ${dim('sort key')} kind, commit.operation, commit.collection, did`,
-    `  ${dim('files')}  1,000 · 134 GB gzip · 482 GB of JSON`,
-    '',
-  ];
-  for (const k of lanes) {
-    const j = done + 1 + k, p = Math.min(1, Math.max(0, (15 - k + f) / 16));
-    if (j > LOAD.files) { out.push(''); continue; }
-    out.push(`  ${dim(`file_${String(j).padStart(4, '0')}.json.gz`)}  ${bar(p, 26)}  ${num((p).toFixed(2) + 'M')}`);
-  }
-  out.push(`  ${dim(`+ ${Math.max(0, Math.min(11, LOAD.files - done - 5))} more files in flight`)}`);
-  out.push(`  ${dim('total')}  ${bar(x / LOAD.files, 26)}  ${num(String(Math.floor(x / 10)).padStart(3) + '%')}  ${num(grp(x * 1e6).padStart(13))} events  ${num(LOAD.rate + '/s')}  ${num(mmss(x / LOAD.files * LOAD.seconds))}`);
-  return out;
-}
-export function ingestDone(merged) {
-  return [
-    `  ${ok('✓')} <b>1,000,000,000 events</b> from 1,000 files in ${num('6m 34s')}, ${num('2.54M')} events/s`,
-    merged ? `  ${ok('✓')} merged in ${num('7m 10s')} · <b>92.7 GB</b> on disk, ${num('5.2×')} smaller than the JSON`
-      : `  ${dim('⠿ merging the parts…')}`,
-  ];
-}
+// Positions are absolute item offsets, so the terminal, per-lane counts
+// and highlighted groups still agree when the next batch replaces a row.
+export const chapters = [
+  {
+    label: 'Parquet',
+    context: '1 PB on S3 · Parquet',
+    command: `lynxdb query --lake s3://acme/otel/hour=14/ \\
+  --index-dir ./index --analyze \\
+  "where trace_id = '4bf92f3577b34da6a3ce929d0e0e4736'
+   | stats count() as spans by service | sort - spans"`,
+    start: 'S3 · 1 PB archive · 2,000 files in hour=14',
+    scan: 'Parallel index scan', action: 'Scan', item: 'indexes',
+    hits: [57, 245, 693, 845, 923, 1374, 1640, 1871, 1885],
+    key: ['Skipped', 'Candidate'], laneCount: 'hits',
+    stats: (n, hits) => `${count(n * 32)} blocks checked · ${count(n * 32 - hits)} skipped · ${hits} opened`,
+    operation: 'Trace lookup', stages: [['Index probe', 0, 148], ['Read pages', 23, 171], ['Aggregation', 103, 189]],
+    rate: 8, peak: 144,
+    result: `service         spans
+gateway            12
+payments            7
+inventory           3`,
+    summary: '22 spans · 3 services',
+  },
+  { label: 'Local first', sources: localExamples },
+  {
+    label: 'S3 + SQS',
+    context: 'S3 events · 32 workers',
+    command: `lynxdb sql 'SYSTEM RESUME LAKE INDEXER otel'`,
+    start: 'otel · 32 workers · s3://acme/otel/',
+    scan: 'Parallel indexing', action: 'Drain', item: 'messages',
+    hits: [84, 193, 434, 701, 832, 871, 1316, 1820],
+    key: ['New file', 'Already indexed'], laneCount: 'reused',
+    stats: (n, hits) => `${count(n - hits)} indexes written · ${hits} reused · ${count(2000 - n)} pending`,
+    operation: 'S3 source reads', stages: [['Fetch files', 0, 2080], ['Build .lxidx', 90, 2370], ['Publish & ack', 2370, 2640]],
+    rate: 7, peak: 597,
+    result: `S3 objects fetched       1,992
+Manifest epoch              42
 
-/* ------------------------------------------------------------ Q1: a table with bars */
-// the 1B answer of main 657aa79f (lynxdb-bench s20261125b, job 001): the first 6 of 45 rows
-const Q1 = [['app.bsky.feed.like', 473243192], ['app.bsky.graph.follow', 332659015], ['app.bsky.feed.post', 94474144],
-  ['app.bsky.feed.repost', 59136018], ['app.bsky.graph.block', 16299949], ['app.bsky.actor.profile', 8075073]];
-const hbar = n => `<span class="bx__hb" style="--n: ${n.toFixed(2)}"></span>`;
-export const Q1_TEXT = 'stats count() as count by commit.collection | sort - count';
-export function q1Out() {
-  const max = Q1[0][1];
-  return [
-    `  ${dim('commit.collection'.padEnd(26))}${dim('count'.padStart(13))}`,
-    ...Q1.map(([c, n]) => `  ${c.padEnd(26)}${num(grp(n).padStart(13))}  ${hbar(n / max * 24)}`),
-    `  ${dim('… 39 more rows')}`,
-    '',
-    stat(45, '1', '1,000,000,000 events counted from the index, 0 blocks read'),
-  ];
-}
-
-/* ------------------------------------------------------------ Q4: JSON */
-export const Q4_TEXT = ["where kind = 'commit' and commit.operation = 'create' and commit.collection = 'app.bsky.feed.post'",
-  '| stats min(_time) as first_post_ts by did | sort first_post_ts | head 3'];
-const Q4 = [['did:plc:yj3sjq3blzpynh27cumnp5ks', '2024-11-21T16:25:49.000167Z'], ['did:plc:l5o3qjrmfztir54cpwlv2eme', '2024-11-21T16:25:49.001905Z'],
-  ['did:plc:s4bwqchfzm6gjqfeb6mexgbu', '2024-11-21T16:25:49.003907Z']];
-export function q4Out() {
-  return [
-    '[',
-    ...Q4.map(([d, t], i) => `  { ${dim('"did"')}: <span class="t-s">"${d}"</span>, ${dim('"first_post_ts"')}: <span class="t-s">"${t}"</span> }${i < 2 ? ',' : ''}`),
-    ']',
-    '',
-    stat(3, '3', '32 blocks read, 61,214 skipped by the sort key, token filters and time'),
-  ];
-}
-
-/* ------------------------------------------------------------ Q2: explain analyze */
-export const Q2_TEXT = ["explain analyze where kind = 'commit' and commit.operation = 'create'",
-  '| stats count() as count, distinct_count(did) as users by commit.collection | sort - count'];
-export function q2Out() {
-  const node = (name, text) => `  <b>${name.padEnd(10)}</b>${text}`;
-  return [
-    node('Sort', 'count desc'),
-    node('Aggregate', `${esc('count(), distinct_count(did)')} ${dim('by')} commit.collection`),
-    node('Filter', `kind = 'commit' ${dim('and')} commit.operation = 'create'  ${ok('pushed into the scan')}`),
-    node('Scan', `bluesky ${dim('· reads 5 columns: _time, kind, commit.operation, commit.collection, did')}`),
-    `  ${' '.repeat(10)}${dim('blocks')} ${num('61,246')}  ${ok('57,967 counted from the index')}  ${num('14')} read  ${dim('3,265 skipped by the sort key')}`,
-    '',
-    `  ${ok('●')} <b class="t-ms">49 ms</b>  ${dim('947,048,380 events matched')}`,
-  ];
-}
-
-/* ------------------------------------------------------------ the scenes, as the panel shows them */
-// grid: what the 1,000 squares of the index (1M events each) show; bar: the query lit in the panel
-export const PANEL = {
-  q1: { bar: 1, grid: 'index', note: '61,246 blocks from the index · 0 read' },
-  q4: { bar: 4, grid: 'post', note: '32 blocks read · 61,214 skipped' },
-  q2: { bar: 2, grid: 'creates', note: '57,967 blocks from the index · 14 read' },
-};
-
-// the still: the shell open on Q1, finished
-export function still() {
-  return [`${dollar()}${paint('lynxdb shell')}`, banner(), `${prompt()}${paint(Q1_TEXT)}`, ...q1Out()].join('\n');
-}
-export { banner };
+indexer     indexed    reused    failed
+otel          1,992         8         0`,
+    summary: 'Manifest published · 2,000 messages acknowledged',
+  },
+  {
+    label: 'Iceberg',
+    context: 'Apache Iceberg · Snapshot 42',
+    command: `lynxdb sql --lake s3://acme/traces/ \\
+  --lake-snapshot 42 \\
+  "SELECT service, count(*) AS errors FROM main
+   WHERE status = 503 GROUP BY service"`,
+    start: 'Snapshot 42 pinned · 2,000 files in the manifest',
+    scan: 'Manifest pruning', action: 'Check', item: 'files',
+    hits: [21, 107, 143, 451, 652, 1172, 1433, 1540, 1742, 1746, 1927],
+    key: ['Pruned', 'Selected'], laneCount: 'kept',
+    stats: (n, hits) => `${count(n - hits)} files pruned · ${hits} opened · snapshot 42`,
+    operation: 'Snapshot query', stages: [['File stats', 0, 122], ['Read status', 15, 154], ['Group rows', 78, 171]],
+    rate: 6, peak: 128,
+    result: `service        errors
+payments           38
+gateway            21
+inventory           6`,
+    summary: '65 errors · 3 services',
+  },
+  {
+    label: 'Costs',
+    context: '1 PB on S3 · Storage estimate',
+    command: `lynxdb index-lake s3://acme/logs/sample/ \\
+  --index-prefix s3://acme/index/sample/ \\
+  --workers 8 --max-memory 2gb`,
+    start: '100 GB sample · 2,000 Parquet files · 8 workers',
+    scan: 'Index storage', action: 'Index', item: 'files',
+    key: ['Pending', '.lxidx written'],
+    stats: n => `${(n / 20).toFixed(1)} GB source · ${count(n * 1.125)} MB of indexes`,
+    operation: 'Index build', stages: [['Read S3', 0, 80000], ['Encode', 600, 85700], ['Write index', 920, 89000]],
+    rate: 9, peak: 836,
+    result: `Estimated storage for 1 PB at 2.25% overhead
+  Second copy      1,000 TB
+  .lxidx files      22.5 TB`,
+    summary: '977.5 TB less storage than a second copy',
+  },
+  {
+    label: 'JSONBench',
+    context: 'Bluesky · 1 billion events',
+    command: `lynxdb query --analyze \\
+  "source=bluesky
+   | stats count() as events by commit.collection
+   | sort - events | head 3"`,
+    start: 'bluesky · 1,000,000,000 events · 1,000 files',
+    scan: 'Parallel aggregation', action: 'Count', item: 'files',
+    key: ['Pending', 'From index'], files: 1000,
+    stats: n => `${count(n * 1000000)} events counted · 0 data blocks opened`,
+    operation: 'Count by collection', stages: [['Read index', 0, 18], ['Sum counts', 2, 21], ['Sort top 3', 21, 23]],
+    rate: 5, peak: 64,
+    result: `commit.collection             events
+app.bsky.feed.like       473,243,192
+app.bsky.graph.follow    332,659,015
+app.bsky.feed.post        94,474,144`,
+    summary: '3 rows · index only',
+  },
+];

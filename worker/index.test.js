@@ -141,3 +141,22 @@ test('files, pages without a copy and other methods pass through untouched', asy
   const post = await worker.fetch(new Request('https://lynxdb.org/blog/', { method: 'POST', headers: { 'user-agent': UA.gptbot } }), env);
   assert.equal(post.headers.get('content-type'), 'text/html');
 });
+
+test('every policy has a canonical page and Markdown copy', () => {
+  for (const slug of ['privacy', 'cookies', 'code-of-conduct', 'trademark']) {
+    const path = '/' + slug;
+    for (const suffix of ['', '/']) assert.deepEqual(pageOf(path + suffix), { page: path + '/', markdown: path + '.md' });
+    assert.equal(pageOf(path + '.md'), null);
+  }
+});
+
+test('browser analytics needs a current, explicit opt-in on each HTML request', async () => {
+  const name = '__Host-lynxdb-consent=';
+  for (const value of ['', 'v1-none', 'v1-theme', 'v0-all', 'v1-all-other', 'v1-analytics', 'v1-all']) {
+    const res = await get('/', { cookie: 'other=abc; ' + name + value + '; last=x' });
+    const allowed = value === 'v1-analytics' || value === 'v1-all';
+    assert.match(res.headers.get('cache-control'), /private, no-store/);
+    assert.equal(res.headers.get('cache-control').includes('no-transform'), !allowed);
+    assert.equal(res.headers.has('content-security-policy'), !allowed);
+  }
+});

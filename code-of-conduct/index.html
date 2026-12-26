@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Code of conduct · LynxDB</title>
+<meta name="description" content="How to participate in LynxDB discussions, report problems privately and request a review.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://lynxdb.org/code-of-conduct/">
+<link rel="alternate" type="text/markdown" href="https://lynxdb.org/code-of-conduct.md">
+<link rel="describedby" href="/llms.txt">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LynxDB">
+<meta property="og:title" content="Code of conduct">
+<meta property="og:description" content="How to participate in LynxDB discussions, report problems privately and request a review.">
+<meta property="og:url" content="https://lynxdb.org/code-of-conduct/">
+<meta property="og:image" content="https://lynxdb.org/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/../code-of-conduct/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/../code-of-conduct/#article","mainEntityOfPage":"https://lynxdb.org/blog/../code-of-conduct/","headline":"Code of conduct","description":"How to participate in LynxDB discussions, report problems privately and request a review.","datePublished":"2026-12-26","author":[],"keywords":[],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"}}</script>
+<link rel="icon" href="../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f1f3ef">
+<link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../blog/feed.xml">
+<link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/system.css">
+<link rel="stylesheet" href="../assets/motion/motion.css">
+<script src="../theme.js?v=3"></script>
+<style>
+:root {
+  --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
+  --p-accent: #227847; --p-accent-ink: #f1f3ef; --p-action: #227847; --p-action-ink: #f1f3ef;
+  --p-inv-bg: #171b17; --p-inv-surface: #232723; --p-inv-ink: #f1f3ef; --p-inv-muted: #969994;
+  --p-inv-accent: #227847; --p-inv-accent-ink: #f1f3ef; --p-inv-action: #227847; --p-inv-action-ink: #f1f3ef;
+  --font-display: "Geist", system-ui, sans-serif;
+  --font-text: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.045em;
+}
+</style>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../blog/blog.css">
+</head>
+<body class="blog-page">
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <a class="nav__logo brand" href="../"><img class="brand__mark" data-mark src="../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30">LynxDB</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="../#server">Server</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#engine">Engine</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#benchmark">Benchmark</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#ingest">Ingest</a></div>
+      <div class="nav__item">
+        <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Start</p>
+              <a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start<span>Run a first query</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">Pipe mode<span>Query files without a server</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/server-mode">Server mode<span>Keep logs on disk</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Reference</p>
+              <a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide<span>Commands and functions</span></a>
+              <a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data<span>Shippers, API and syslog</span></a>
+              <a href="https://docs.lynxdb.org/docs/api/overview">REST API<span>Query and ingest over HTTP</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="../blog/">Blog</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="https://github.com/lynxbase/lynxdb">GitHub</a>
+      <a class="btn btn--primary" href="../#install">Install LynxDB</a>
+      <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main id="content" class="blog-main">
+<div class="wrap policies">
+  <nav aria-label="Site policies">
+    <a href="../privacy/">Privacy policy</a>
+    <a href="../cookies/">Cookie policy</a>
+    <a href="../code-of-conduct/" aria-current="page">Code of conduct</a>
+    <a href="../trademark/">Trademark use</a>
+    <button type="button" data-privacy-settings hidden>Cookie settings</button>
+  </nav>
+  <article>
+    <h1>Code of conduct</h1>
+    <p class="post-meta">Updated <time datetime="2026-12-26">26 December 2026</time></p>
+    <div class="prose"><p>These rules apply in LynxDB issues, pull requests, discussions, community chats and events. They cover contributors, users and maintainers.</p>
+<h2 id="working-together" tabindex="-1"><a class="heading-link" href="#working-together">Working together</a></h2>
+<p>Challenge technical claims with examples and reproducible results. Explain what you tried, give credit and leave room for people who are learning. Respect a request to stop contacting someone.</p>
+<p>Remove credentials, personal details and customer data before posting logs, screenshots or traces. Ask before sharing a private conversation.</p>
+<h2 id="unacceptable-behavior" tabindex="-1"><a class="heading-link" href="#unacceptable-behavior">Unacceptable behavior</a></h2>
+<p>Harassment, threats, discrimination, sexual attention without consent, personal attacks and retaliation against someone who reports a concern are unacceptable. Do not publish another person's private information or disrupt a discussion with repeated unwanted messages.</p>
+<h2 id="report-a-problem" tabindex="-1"><a class="heading-link" href="#report-a-problem">Report a problem</a></h2>
+<p>Email <a href="mailto:contact@lynxdb.org">contact@lynxdb.org</a> privately. Include the channel, approximate time, what happened and any links that are safe to share. For a problem involving the maintainer, you can also use the reporting tools of the platform where it happened. Report software vulnerabilities through the <a href="https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md">security process</a>.</p>
+<h2 id="what-happens-next" tabindex="-1"><a class="heading-link" href="#what-happens-next">What happens next</a></h2>
+<p>The maintainer reviews the context and shares details only with people needed to handle the report. Depending on the severity and pattern of behavior, the response may include a request to stop, removal of content, a warning or a temporary or permanent restriction on participation. To request a review, reply with any missing context or new information.</p>
+</div>
+  </article>
+</div>
+
+</main>
+
+<footer class="footer closing blog-close" aria-label="Site links">
+  <div class="wrap">
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo brand" href="../"><img class="brand__mark" data-mark src="../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
+          <div class="footer__contact">
+            <h3>Contact</h3>
+            <ul>
+              <li>General inquiries: <a href="mailto:contact@lynxdb.org">contact@lynxdb.org</a></li>
+              <li>Support: <a href="mailto:support@lynxdb.org">support@lynxdb.org</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../#server">Server</a></li><li><a href="../#engine">Engine</a></li><li><a href="../#benchmark">Benchmark</a></li><li><a href="../#ingest">Ingest</a></li><li><a href="../blog/">Blog</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Community</h3><ul><li><a href="https://github.com/lynxbase/lynxdb">GitHub</a></li><li><a href="https://discord.gg/RgggCFdgWK">Discord</a></li><li><a href="https://github.com/lynxbase/lynxdb/releases">Releases</a></li><li><a href="https://github.com/lynxbase/lynxdb/blob/main/CONTRIBUTING.md">Contributing</a></li><li class="footer__more"><a href="https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md">Security</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 LynxDB &nbsp; <a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a> &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="policy-links" aria-label="Policies">
+          <a href="../privacy/">Privacy policy</a>
+          <a href="../cookies/">Cookie policy</a>
+          <button type="button" data-privacy-settings hidden>Cookie settings</button>
+          <a href="../code-of-conduct/">Code of conduct</a>
+          <a href="../trademark/">Trademark use</a>
+        </nav>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.org">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
+        <a class="feed-link" href="../blog/feed.xml">Blog feed</a>
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" role="status" data-copy-status></span>
+</footer>
+
+
+<script type="module" src="../blog/blog.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+AWS service marks come from [gilbarbara/logos](https://github.com/gilbarbara/logos/tree/d6960edc1b7309d392c76e40d3a320df7f9ff85c/logos), the same revision as assets/icons/icons-credits.json. Collection licensed under CC0-1.0. The Parquet mark is the supplied Apache Parquet SVG used in LynxDB docs. Trademarks belong to their respective owners.

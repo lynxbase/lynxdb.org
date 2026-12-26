@@ -14,7 +14,7 @@ Source: https://lynxdb.org/
 
 Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.
 
-[Install LynxDB](https://lynxdb.org/#install) [Read the docs](https://docs.lynxdb.org/)
+[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/) [Install LynxDB](https://lynxdb.org/#install)
 
 ## Keep logs on disk or in S3
 
@@ -84,50 +84,37 @@ AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the oth
 | **Q4** first posters | 0.0028 s | 0.757 s | 5.914 s | 3.443 s | 6.960 s |
 | **Q5** longest activity | 0.063 s | 0.805 s | 8.053 s | 3.887 s | 18.367 s |
 
-## Stream logs from your existing shippers
+## Search a petabyte of logs in S3
 
-Send events over OTLP, Elasticsearch bulk, Splunk HEC, Loki push, or syslog. Already writing Parquet to S3? [Index new files with SQS or Kafka](https://lynxdb.org/blog/lake-indexing/)
+Keep Parquet files in your bucket. Configure S3 to notify SQS when new files arrive. LynxDB writes a small index beside the data. [How the S3 indexer works](https://lynxdb.org/blog/lake-indexing/)
 
-Kubernetes through Fluent Bit, Docker through its syslog driver, the OpenTelemetry Collector, Vector, Fluent Bit, Filebeat, Logstash, Splunk HEC senders, syslog daemons and files send logs to lynxdb server, which stores the 482 GB of JSON in JSONBench in 92.7 GB and answers PPL queries over them
+Example workload: 1 PB of Parquet in one S3 bucket across six datasets. The lake indexer reads the files named in SQS notifications and writes `.lxidx` sidecars to S3.
 
-*   Kubernetes Fluent Bit
-*   Docker syslog driver
-*   OpenTelemetry OTLP
-*   Vector \_bulk
-*   Fluent Bit \_bulk
-*   Filebeat \_bulk
-*   Splunk HEC HEC
-*   Syslog UDP, TCP
+## Start with one log file
 
-*   NDJSON
-*   CSV
-*   Elasticsearch \_bulk
-*   OTLP/HTTP
-*   OTLP/gRPC
-*   Splunk HEC
-*   RFC 5424 syslog
-*   RFC 3164 syslog
-*   Combined access logs
-*   key=value pairs
-*   Plain text lines
+Install LynxDB and query a local file without a server. For SQL, `--lake` and S3 storage, build from `main` with Go.
 
-## Install LynxDB
-
-One open-source binary for Linux, macOS, and Windows. For SQL, `--lake`, and S3 storage, use the Go tab to build from `main`.
-
-[Read the installation guide](https://docs.lynxdb.org/docs/getting-started/install)
+[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/)
 
 ```shell
 curl -fsSL https://lynxdb.org/install.sh | sh
 ```
 
-Picks the archive for your architecture and checks it against the release's SHA256SUMS.
+Download [x86\_64](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-amd64.tar.gz) [ARM64](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-arm64.tar.gz) [ARMv7](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-linux-armv7.tar.gz)
 
 ```shell
 brew install lynxbase/tap/lynxdb
 ```
 
-One formula per release line too, such as lynxdb@26.11.
+Download [Apple Silicon](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-darwin-arm64.tar.gz) [Intel](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-darwin-amd64.tar.gz)
+
+Download [Windows x64 (.zip)](https://dl.lynxdb.org/dist/v26.12.5.80-stable/lynxdb-26.12.5.80-windows-amd64.zip)
+
+Unzip the archive and open PowerShell in the extracted folder.
+
+```shell
+.\lynxdb.exe version --short
+```
 
 ```shell
 docker run -d -p 3100:3100 \
@@ -136,22 +123,23 @@ docker run -d -p 3100:3100 \
   --addr 0.0.0.0:3100 --data-dir /data
 ```
 
-Images for linux/amd64 and linux/arm64. Data stays on the volume.
+Runs the server on port 3100 with a persistent data volume.
 
 ```shell
-go install \
-  github.com/lynxbase/lynxdb/cmd/lynxdb@main
+go install github.com/lynxbase/lynxdb/cmd/lynxdb@main
 ```
 
-Requires Go 1.27 or later. Builds the CLI and server in one binary.
+Requires Go 1.27 or later. Builds the CLI and server from main.
 
-Check the binary
-
-```console
-$ lynxdb version --short
+```shell
+git clone https://github.com/lynxbase/lynxdb.git
+cd lynxdb
+go build -o lynxdb ./cmd/lynxdb/
 ```
 
-Apache 2.0 license [All releases](https://github.com/lynxbase/lynxdb/releases)
+Clone from GitHub and build locally with Go 1.27 or later.
+
+[Installation guide](https://docs.lynxdb.org/docs/getting-started/install/) [All releases](https://github.com/lynxbase/lynxdb/releases)
 
 ### [Query a log file without a server](https://docs.lynxdb.org/docs/getting-started/pipe-mode)
 
@@ -2564,6 +2552,158 @@ ClickHouse has tools that LynxDB lacks: projections and materialized views that 
 I have not measured the footer size of the 1B store beyond the startup read, or Q2 while runs still overlap before the final merge. The code is in [lynxbase/lynxdb](https://github.com/lynxbase/lynxdb), and its [storage](https://github.com/lynxbase/lynxdb/blob/main/docs/site/docs/architecture/storage.md) and [indexing](https://github.com/lynxbase/lynxdb/blob/main/docs/site/docs/architecture/indexing.md) documentation covers the same structures for operators.
 
 [^dict]: An index created with the `part_dictionary` setting, off by default, writes format version 17, which adds per-part string dictionaries before the directories. The benchmark store has none.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
+
+---
+
+Source: https://lynxdb.org/code-of-conduct/
+
+# Code of conduct
+
+Updated 26 December 2026
+
+These rules apply in LynxDB issues, pull requests, discussions, community chats and events. They cover contributors, users and maintainers.
+
+## [Working together](https://lynxdb.org/code-of-conduct/#working-together)
+
+Challenge technical claims with examples and reproducible results. Explain what you tried, give credit and leave room for people who are learning. Respect a request to stop contacting someone.
+
+Remove credentials, personal details and customer data before posting logs, screenshots or traces. Ask before sharing a private conversation.
+
+## [Unacceptable behavior](https://lynxdb.org/code-of-conduct/#unacceptable-behavior)
+
+Harassment, threats, discrimination, sexual attention without consent, personal attacks and retaliation against someone who reports a concern are unacceptable. Do not publish another person's private information or disrupt a discussion with repeated unwanted messages.
+
+## [Report a problem](https://lynxdb.org/code-of-conduct/#report-a-problem)
+
+Email [contact@lynxdb.org](mailto:contact@lynxdb.org) privately. Include the channel, approximate time, what happened and any links that are safe to share. For a problem involving the maintainer, you can also use the reporting tools of the platform where it happened. Report software vulnerabilities through the [security process](https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md).
+
+## [What happens next](https://lynxdb.org/code-of-conduct/#what-happens-next)
+
+The maintainer reviews the context and shares details only with people needed to handle the report. Depending on the severity and pattern of behavior, the response may include a request to stop, removal of content, a warning or a temporary or permanent restriction on participation. To request a review, reply with any missing context or new information.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
+
+---
+
+Source: https://lynxdb.org/cookies/
+
+# Cookie policy
+
+Updated 26 December 2026
+
+You can read the website and blog, download LynxDB and run the demos with optional features turned off. Use **Cookie settings** on any page to accept, reject or change your choices.
+
+## [Essential storage](https://lynxdb.org/cookies/#essential-storage)
+
+After you choose, we set a first-party cookie named `__Host-lynxdb-consent` for 180 days. It records the version of the notice and whether you allowed each optional feature. It contains no advertising ID. We use the same lifetime for acceptance and rejection. The cookie lets the server apply your decision on the next page and keeps the prompt from reappearing.
+
+Cloudflare may set security cookies when checking for automated requests or abuse. For example, `cf_clearance` records a successful security challenge for the configured challenge passage period. See [Cloudflare’s cookie list](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/) for details and lifetimes.
+
+## [Remember my theme](https://lynxdb.org/cookies/#remember-my-theme)
+
+If you allow preferences and choose a theme, your browser stores `light` or `dark` under `lynxdb-theme` in local storage. This value stays on your device. We delete it when you turn preferences off or when the site next loads without valid permission. Without permission, you can still change the theme on the current page.
+
+## [Web analytics](https://lynxdb.org/cookies/#web-analytics)
+
+If you allow analytics, Cloudflare may load its [performance beacon](https://developers.cloudflare.com/web-analytics/get-started/rum-beacon/) on subsequent pages. It measures page views and loading performance without using analytics cookies or local storage. We keep this separate from essential network security and server logs. The [privacy policy](https://lynxdb.org/privacy/) describes the data, recipients and retention periods.
+
+## [Change or remove your choice](https://lynxdb.org/cookies/#change-or-remove-your-choice)
+
+Open **Cookie settings** below and select **Reject all** to turn both optional features off. To allow just one feature, choose **Customize**, select it and save. Turning analytics off reloads a page that had analytics enabled.
+
+Your choices apply to this browser and hostname. Clearing site data removes your choice. If your browser blocks cookies, the next page will ask again and optional features stay off.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
+
+---
+
+Source: https://lynxdb.org/privacy/
+
+# Privacy policy
+
+Updated 26 December 2026
+
+Evgenii Orlov operates lynxdb.org and is the controller for this site and its blog. Contact [contact@lynxdb.org](mailto:contact@lynxdb.org) about your data. This policy covers the website, including www.lynxdb.org. It does not cover a database you run yourself or the separate services linked from this site.
+
+## [When you visit](https://lynxdb.org/privacy/#when-you-visit)
+
+Cloudflare delivers the site and protects it against abuse. Each request can include your IP address, requested URL and query string, browser information, time and referring page. Cloudflare may also receive browser reports about network errors. Avoid putting private information in URLs.
+
+We use this information to serve pages, keep the site available, investigate errors and prevent abuse. Our legal basis is our legitimate interest in running a reliable and secure website. You can object to this processing.
+
+The site uses Cloudflare Workers Logs for diagnostics. When the Worker serves Markdown it also records the page path and the reason it chose Markdown. [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) keeps entries for up to seven days. Cloudflare also produces aggregate traffic and security statistics as part of operating its network.
+
+The terminal examples run in your browser with sample data. The installer uses browser information locally to select a platform. It can ask dl.lynxdb.org for the current release number and tag. That request does not include your platform selection.
+
+## [Optional features](https://lynxdb.org/privacy/#optional-features)
+
+With your consent, we can remember your theme, allow Cloudflare Web Analytics, or both. Each purpose has its own setting. Analytics can report the page, referring site, device and browser characteristics, approximate location and performance measurements such as load time. We use these measurements to find slow pages and understand which content people read.
+
+[Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/faq/) keeps full-resolution measurements for seven days, then samples the data. Its dashboard makes up to six months of history available. We do not sell personal information or use advertising trackers.
+
+See the [cookie policy](https://lynxdb.org/cookies/) for storage details. Use **Cookie settings** to withdraw consent at any time. Withdrawal applies going forward and does not change the lawfulness of processing before you withdrew.
+
+## [If you contact us](https://lynxdb.org/privacy/#if-you-contact-us)
+
+We use your email address and the information you provide to answer questions, handle reports and protect participants. We rely on our legitimate interest in handling the request and maintaining a safe project. We keep correspondence while the matter is open and as long as needed for follow-up, appeals, legal obligations or a specific dispute. Share only the information needed to resolve the issue.
+
+## [Service providers and transfers](https://lynxdb.org/privacy/#service-providers-and-transfers)
+
+Hosting, security and email providers process information needed to deliver their services. Cloudflare operates internationally. Processing may take place outside the European Economic Area, including in the United States. Where required, Cloudflare describes the applicable transfer safeguards, including standard contractual clauses, in its [data processing addendum](https://www.cloudflare.com/cloudflare-customer-dpa/). You can ask us for information on applicable safeguards.
+
+Links to GitHub, Discord, documentation and other sites open services with their own privacy practices. Their operators receive your request when you follow a link.
+
+## [Your rights](https://lynxdb.org/privacy/#your-rights)
+
+Where applicable, you may request access, correction, erasure, restriction or a portable copy of your data. You may object to processing based on legitimate interests and complain to a [data protection authority](https://www.edpb.europa.eu/about-edpb/about-edpb/members_en), including where you live or work.
+
+Email [contact@lynxdb.org](mailto:contact@lynxdb.org) with your request. For a website visit, the approximate date and page may help locate a record. We may ask for information needed to verify your identity. We do not make automated decisions with legal or similarly significant effects about visitors.
+
+### Contact
+
+*   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
+*   Support: [support@lynxdb.org](mailto:support@lynxdb.org)
+
+
+---
+
+Source: https://lynxdb.org/trademark/
+
+# Trademark use
+
+Updated 26 December 2026
+
+Evgenii Orlov holds the LynxDB and LynxBase names and the LynxDB logos and icons. The [project trademark policy](https://github.com/lynxbase/lynxdb/blob/main/TRADEMARK.md) covers these marks. [Section 6 of the Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0#trademarks) treats trademarks separately from the software license.
+
+## [Referring to LynxDB](https://lynxdb.org/trademark/#referring-to-lynxdb)
+
+You can name the official project, its documentation and unmodified releases. You can link to the [project repository](https://github.com/lynxbase/lynxdb) or the [documentation](https://docs.lynxdb.org/).
+
+If your tool works with LynxDB, say “Compatible with LynxDB” in its description. Give your tool its own name. Describe the integration accurately and avoid suggesting that the project sponsors or endorses it.
+
+## [When to ask first](https://lynxdb.org/trademark/#when-to-ask-first)
+
+Get written permission before using a project mark in the name or domain of a hosted or commercial offering. The same applies to lookalike domains, packages, social accounts and trademarks, or use that suggests an official affiliation.
+
+If you distribute a modified version, identify your changes and make it clear that the release comes from you. Do not present a fork as an official build.
+
+## [Request permission](https://lynxdb.org/trademark/#request-permission)
+
+Email [contact@lynxdb.org](mailto:contact@lynxdb.org) with the name or artwork, where people will see it and a link or mockup of the proposed use.
 
 ### Contact
 

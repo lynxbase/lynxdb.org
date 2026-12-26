@@ -1,166 +1,181 @@
-/*
-  Observability lake chapters for the home page. Commands and snapshot names are examples.
-  The two corpora are different: 20 OTel files for lookups, 2,000 small files for indexing.
-  See /blog/serverless-logs/#measure-the-lifetime-of-the-cache and
-  /blog/lake-indexing/#the-cost-of-the-last-acknowledgement (December 25 AWS run).
-  Timings below pace the illustration. They are never used to calculate benchmark results.
-*/
-import { dollar, paint } from './hero-screens.js';
+import { commandHTML } from './query-syntax.js';
+import { count } from './hero-screens.js';
 
-const comparison = (title, unit, rows) => {
-  const max = Math.max(...rows.map(([, value]) => value));
-  return `<div class="lake-chart">
-    <div class="lake-label"><b>${title}</b><span>${unit}</span></div>
-    ${rows.map(([label, value, display]) => `<div class="lake-bar">
-      <span>${label}</span><i style="--ratio:${value / max}" aria-hidden="true"></i>
-      <b>${display ?? value}</b></div>`).join('')}
+const LANES = 4, GROUPS = 25, PASSES = 5;
+const caret = '<span class="bx__caret"></span>';
+const prompt = '<span class="t-p">$</span> ';
+const duration = ms => ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`;
+const pad = n => String(n).padStart(4, '0');
+
+const terminal = text => prompt + commandHTML(text);
+
+function layout(data) {
+  const lane = `<div class="lake-lane">
+    <span></span><div class="lake-track" aria-hidden="true">${'<i></i>'.repeat(GROUPS)}</div><b></b>
   </div>`;
-};
-
-const lookup = {
-  label: 'Parquet',
-  title: 'Find one trace in a million events',
-  context: 'Observability data lake · Amazon S3',
-  command: `lynxdb query --lake s3://acme/otel/ \\
-  --index-dir ./index --cache-dir ./cache \\
-  "where trace_id = '$TRACE_ID'"`,
-  steps: [
-    ['Open the S3 prefix', '20 Parquet files'],
-    ['Check local .lxidx indexes', '80 blocks'],
-    ['Read matching pages', '1 candidate block'],
-  ],
-  result: '199 ms with a warm cache',
-  detail: 'The CLI reads the archive in place and exits. No cluster stays running.',
-  visual: comparison('Trace lookup', 'warm p50 · ms', [
-    ['Raw Parquet', 335.12], ['S3 index', 265.40, '265.40'], ['NVMe index', 199.04],
-  ]) + comparison('Parquet bytes read', 'cold · MB', [
-    ['Raw Parquet', 59.34], ['Indexed', 43.11],
-  ]),
-  note: '7 runs · AWS m7gd.2xlarge · eu-north-1',
-};
-
-const queue = {
-  label: 'S3 + SQS',
-  title: 'Index new files as they land',
-  context: 'S3 · 4M rows · 235 MB',
-  command: `lynxdb sql 'SELECT name, files_indexed, manifest_epoch
-  FROM system.lake_indexers'`,
-  steps: [
-    ['S3 object events enter SQS', '2,000 messages'],
-    ['32 workers build .lxidx files', '5.515 s active'],
-    ['Publish CURRENT, then acknowledge', '10.263 s total'],
-  ],
-  result: '362.62 files/s while indexing',
-  detail: 'Workers batch updates to the manifest. SQS receipts wait for publication.',
-  visual: `<div><div class="lake-label"><b>Parquet files indexed</b><span data-count>2,000 / 2,000</span></div>
-    <div class="lake-files" aria-hidden="true">${'<i></i>'.repeat(200)}</div>
-    <div class="lake-label"><span>1 square = 10 files</span><span>32 workers</span></div></div>` +
-    comparison('Source GETs', 'per 2,000 files', [['Baseline', 4000, '4,000'], ['Patched', 2000, '2,000']]),
-  note: 'Patched build · AWS m7gd.2xlarge · eu-north-1',
-};
-
-const iceberg = {
-  label: 'Iceberg',
-  title: 'Replay an incident against the same snapshot',
-  context: 'Apache Iceberg · example table',
-  command: `lynxdb sql --lake s3://acme/traces/ \\
-  --lake-snapshot 42 \\
-  'SELECT service, count(*) FROM main GROUP BY service'`,
-  steps: [
-    ['Resolve the Iceberg table root', 'metadata/'],
-    ['Read snapshot 42 manifests', 'A + B'],
-    ['Skip files added later', 'C excluded'],
-  ],
-  result: 'Only files A and B enter the query',
-  detail: 'Pin a retained snapshot to repeat a query after the table changes.',
-  visual: `<div><div class="lake-label"><b>Parquet files on S3</b><span>example</span></div>
-    <div class="lake-snapshot"><span>Current · 43</span><i>A</i><i>B</i><i>C</i></div>
-    <div class="lake-snapshot lake-selected"><span>Pinned · 42</span><i>A</i><i>B</i><i>skip</i></div></div>
-    <div><div class="lake-label"><b>Optional search index</b><span>.puffin</span></div>
-    <p>Store search data in Puffin files. The Iceberg snapshot still decides which data files belong in the query.</p></div>`,
-  note: 'Table history · one new file in snapshot 43',
-};
-
-const costs = {
-  label: 'Costs',
-  title: 'Keep one copy of your logs',
-  context: 'S3 storage · indexing costs',
-  steps: [
-    ['Original Parquet on S3', '235 MB'],
-    ['Extra .lxidx storage', '5.30 MB · 2.25%'],
-    ['1 TiB at the same ratio', '23.04 GiB of indexes'],
-  ],
-  result: '28% lower indexing cost',
-  detail: 'Per 100,000 small files, projected. Workers reuse reads and batch SQS deletes.',
-  visual: comparison('Extra storage', '2,000 files · MB', [
-    ['Second copy', 235], ['Sidecars', 5.30, '5.30'],
-  ]) + comparison('APIs + active EC2', 'per 100k files', [
-    ['Baseline · 16 workers', 0.8155, '$0.8155'], ['Patched · 32', 0.5875, '$0.5875'],
-  ]),
-  note: 'eu-north-1 · m7gd.2xlarge · On-Demand',
-  breakdown: 'At $0.023/GiB-month, indexes add $0.53/month vs $23.55 for a second 1 TiB copy.',
-  scope: 'Indexing = $0.5528 S3 + SQS and $0.0347 compute. Excludes storage, idle time, sends and queries. Index size excludes manifests.',
-};
-
-export const chapters = [lookup, queue, iceberg, costs];
-
-export function lakeScene(host, data, select) {
-  const shell = data.command ? `<pre>${dollar()}${paint(data.command)}</pre>` : '';
-  const html = `<div class="lake-main">
-    <strong>${data.title}</strong>
-    ${shell}
-    <ol>${data.steps.map(([action, value]) => `<li><span>${action}</span><b>${value}</b></li>`).join('')}</ol>
-    ${data.breakdown ? `<code>${data.breakdown}</code>` : ''}
-    <div class="lake-answer"><b>${data.result}</b><p>${data.detail}</p></div>
+  return `<div class="lake-terminal">
+    <pre class="lake-command"></pre>
+    <div class="lake-output" hidden>
+      <div>${data.start}</div>
+      <div class="lake-progress"><span></span> <b></b> <span></span></div>
+      <div class="lake-stats"></div>
+      <div class="lake-speed"><b></b> · <span></span> peak · <span></span> elapsed</div>
+      <pre class="lake-result"></pre>
+      <div class="lake-finish" hidden><span class="t-ok">✓</span> ${data.summary}
+        <div>${prompt}${caret}</div>
+      </div>
+    </div>
   </div>
-  <div class="lake-side">${data.visual}<small>${data.note}</small></div>
-  ${data.scope ? `<small class="lake-scope">${data.scope}</small>` : ''}`;
+  <div class="lake-side">
+    <div class="lake-scan">
+      ${data.sources ? `<div class="lake-sources" role="group" aria-label="Local query input">
+        ${data.sources.map((source, i) => `<button type="button" data-source-index="${i}" aria-pressed="${i === data.sourceIndex}">${source.label}</button>`).join('')}
+      </div>` : ''}
+      <div class="lake-label"><b>${data.scan}</b><span class="lake-batch"></span></div>
+      <div class="lake-lanes">${lane.repeat(LANES)}</div>
+      <div class="lake-key"><span>${data.key[0]}</span><span>${data.key[1]}</span></div>
+    </div>
+    <div class="lake-chart">
+      <div class="lake-label"><b>${data.operation}</b><span class="lake-time"></span></div>
+      ${data.stages.map(([label, start, end]) => {
+        const total = data.stages.at(-1)[2];
+        return `<div class="lake-bar"><span>${label}</span>
+          <div><i style="left:${100 * start / total}%;width:${100 * (end - start) / total}%"></i></div><b></b></div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
 
-  function render() {
-    select();
-    host.classList.remove('is-stepping');
-    delete host.dataset.step;
-    host.innerHTML = html;
+// Each pass replaces all four ranges. A tick represents a small group of files.
+// A hit belongs to one file and opens one block in the trace example.
+function player(host, data) {
+  const $ = selector => host.querySelector(selector);
+  const output = $('.lake-output'), result = $('.lake-result'), finish = $('.lake-finish');
+  const batch = $('.lake-batch'), time = $('.lake-time'), stats = $('.lake-stats');
+  const [spinner, meter, counter] = $('.lake-progress').children;
+  const [rate, peak, elapsed] = $('.lake-speed').children;
+  const rows = [...host.querySelectorAll('.lake-lane')].map(row => ({
+    name: row.firstElementChild, cells: [...row.querySelectorAll('i')], value: row.lastElementChild,
+  }));
+  const bars = [...host.querySelectorAll('.lake-bar')].map(row => ({
+    bar: row.querySelector('i'), label: row.querySelector('b'),
+  }));
+  const files = data.files || 2000;
+  const perLane = files / (PASSES * LANES);
+  const perGroup = perLane / GROUPS;
+  const totalMs = data.stages.at(-1)[2];
+  const scanMs = data.stages[0][2];
+  const hits = new Set(data.hits);
+  const filled = data.hits ? 'checked' : 'written';
+
+  function scan(pass, step) {
+    let n = pass * LANES * perLane;
+    let found = data.hits?.filter(id => id <= n).length || 0;
+    rows.forEach(({ name, cells, value }, lane) => {
+      const first = (pass * LANES + lane) * perLane + 1;
+      // Stagger the four read heads, rotating the fastest lane on each pass.
+      const speed = [1, 1.17, 1.05, 1.3][(lane + pass) % LANES];
+      const done = Math.min(GROUPS, Math.floor(step * speed));
+      let kept = 0;
+      if (step === 0 || step === GROUPS) name.textContent = `${pad(first)}–${pad(first + perLane - 1)}`;
+      cells.forEach((cell, i) => {
+        let state = '';
+        if (i < done) {
+          state = filled;
+          for (let j = 0; j < perGroup; j++) {
+            if (hits.has(first + i * perGroup + j)) {
+              kept++;
+              state = 'candidate';
+            }
+          }
+        } else if (i === done && step > 0) state = 'checking';
+        if (cell.className !== state) cell.className = state;
+      });
+      n += done * perGroup;
+      found += kept;
+      const label = kept === 1 && data.laneCount === 'hits' ? 'hit' : data.laneCount;
+      value.textContent = step === 0 ? '—' : data.hits ? `${kept} ${label}` : `${done * perGroup}/${perLane}`;
+      value.classList.toggle('t-ok', kept > 0);
+    });
+    batch.textContent = `${data.sources ? 'Pass' : 'Batch'} ${pass + 1} of ${PASSES}`;
+    stats.textContent = data.stats(n, found);
+    const ticks = Math.floor(n / files * 18);
+    meter.textContent = '[' + '━'.repeat(ticks) + '·'.repeat(18 - ticks) + ']';
+    counter.textContent = `${count(n)} / ${count(files)} ${data.item}`;
+    return n / files;
+  }
+
+  function clock(ms, frame) {
+    output.hidden = false;
+    spinner.textContent = (ms === totalMs ? '✓' : '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[frame % 10]) + ' ' + data.action;
+    const speed = ms === totalMs ? data.rate : data.rate + [0, -1, 0, 1, 0, -1, 1][Math.floor(frame / 6) % 7];
+    rate.textContent = `${speed} Gbit/s`;
+    peak.textContent = `${Math.round(data.peak * Math.min(1, .18 + ms / scanMs))} MiB`;
+    time.textContent = elapsed.textContent = duration(ms);
+    data.stages.forEach(([, start, end], i) => {
+      const spent = Math.max(0, Math.min(ms, end) - start);
+      bars[i].bar.style.transform = `scaleX(${spent / (end - start)})`;
+      bars[i].label.textContent = spent ? duration(spent) : '—';
+    });
   }
 
   return {
-    end: render,
+    command: $('.lake-command'), scan, clock, scanMs, totalMs, result, finish,
+  };
+}
+
+export function lakeScene(host, data, select) {
+  const html = layout(data);
+  function open() {
+    select();
+    const focusSource = data.sources && document.activeElement?.hasAttribute('data-source-index');
+    host.innerHTML = html;
+    if (focusSource) host.querySelector('.lake-sources [aria-pressed="true"]').focus({ preventScroll: true });
+    const view = player(host, data);
+    view.command.innerHTML = prompt + caret;
+    view.scan(0, 0);
+    host.querySelector('.lake-batch').textContent = 'Waiting';
+    host.querySelector('.lake-time').textContent = '—';
+    return view;
+  }
+  return {
+    ready: open,
+    end() {
+      const view = open();
+      view.command.innerHTML = terminal(data.command);
+      view.scan(PASSES - 1, GROUPS);
+      view.clock(view.totalMs, 0);
+      view.result.textContent = data.result;
+      view.finish.hidden = false;
+    },
     async run(wait) {
-      render();
-      const steps = host.querySelectorAll('li');
-      const files = host.querySelectorAll('.lake-files i');
-      const count = host.querySelector('[data-count]');
-      const answer = host.querySelector('.lake-answer');
-      const command = host.querySelector('pre');
-      host.classList.add('is-stepping');
-      for (const file of files) file.classList.add('pending');
-      if (count) count.textContent = '0 / 2,000';
-      if (command) {
-        const words = data.command.split(/(?<=\s)/);
-        let text = '';
-        for (const word of words) {
-          text += word;
-          command.innerHTML = dollar() + paint(text) + '<span class="bx__caret"></span>';
-          await wait(55);
-        }
-        command.innerHTML = dollar() + paint(text);
+      const view = open();
+      for (let i = 3; i < data.command.length; i += 3) {
+        view.command.innerHTML = terminal(data.command.slice(0, i)) + caret;
+        await wait(18);
       }
-      for (const [i, step] of steps.entries()) {
-        step.classList.add('active');
-        host.dataset.step = i;
-        if (count && i === 1) {
-          for (let j = 0; j < files.length; j += 5) {
-            for (let k = j; k < j + 5; k++) files[k].classList.remove('pending');
-            count.textContent = `${((j + 5) * 10).toLocaleString('en')} / 2,000`;
-            await wait(48);
-          }
-        } else {
-          await wait(600);
+      view.command.innerHTML = terminal(data.command) + caret;
+      await wait(125);
+      // Enter. There is no output or activity on the right before this point.
+      view.command.innerHTML = terminal(data.command);
+      let frame = 0;
+      for (let pass = 0; pass < PASSES; pass++) {
+        for (let step = 0; step <= GROUPS; step++) {
+          const fraction = view.scan(pass, step);
+          view.clock(view.scanMs * fraction, frame++);
+          await wait(data.sources ? (step === GROUPS ? 70 : 12) : (step === GROUPS ? 105 : 17));
         }
-        step.classList.replace('active', 'done');
       }
-      answer.classList.add('done');
-      await wait(3400);
+      for (let i = 1; i <= 16; i++) {
+        view.clock(view.scanMs + (view.totalMs - view.scanMs) * i / 16, frame++);
+        await wait(20);
+      }
+      for (const line of data.result.split('\n')) {
+        view.result.textContent += (view.result.textContent ? '\n' : '') + line;
+        await wait(62);
+      }
+      view.finish.hidden = false;
+      await wait(3600);
     },
   };
 }
