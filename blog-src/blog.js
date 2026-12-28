@@ -204,14 +204,7 @@ function playDiagram(panel) {
 
 const stillFigures = matchMedia('(prefers-reduced-motion: reduce)');
 const diagrams = document.querySelectorAll('.fig[data-animate] .fig-panel');
-diagrams.forEach((panel, index) => {
-  const label = panel.querySelector('.fig-head > span');
-  const control = document.createElement('button');
-  control.type = 'button';
-  control.className = 'fig-play';
-  control.textContent = 'Play';
-  label.classList.add('fig-player');
-  label.append(control);
+diagrams.forEach(panel => {
   for (const box of panel.querySelectorAll('.fig-box')) {
     const outline = document.createElement('span');
     outline.className = 'fig-step';
@@ -220,29 +213,14 @@ diagrams.forEach((panel, index) => {
   }
   let runs = [];
   let visible = false;
-  let auto = index === 0;
-  function stop() {
-    if (!runs.length) return;
-    for (const run of runs) run.cancel();
-    runs = [];
-    control.textContent = 'Replay';
-    control.classList.remove('is-playing');
-  }
-  function play() {
-    auto = false;
-    control.classList.add('is-playing');
-    control.textContent = 'Stop';
-    const current = runs = playDiagram(panel);
-    Promise.all(current.map(run => run.finished)).then(() => {
-      if (runs === current) stop();
-    }, () => {}); // Cancelling a timeline rejects its finished promises.
-  }
   function update() {
-    control.hidden = stillFigures.matches || document.documentElement.dataset.motion === 'off';
-    if (!visible || document.hidden || control.hidden) stop();
-    else if (auto) play();
+    if (visible && !document.hidden && !stillFigures.matches && document.documentElement.dataset.motion !== 'off') {
+      if (!runs.length) runs = playDiagram(panel);
+    } else {
+      for (const run of runs) run.cancel();
+      runs = [];
+    }
   }
-  control.addEventListener('click', () => runs.length ? stop() : play());
   new IntersectionObserver(([entry]) => {
     visible = entry.intersectionRatio >= 1 / 3;
     update();

@@ -29,7 +29,7 @@ img[src*="lynxdb-mark"], .print__links img { filter:var(--mark); }
 .nav .nav__link { font-size:15px; font-weight:500; color:var(--ink); }
 .nav:not(.is-open) .nav__actions > .btn--primary { color:var(--bg); background:var(--ink); border:0; gap:12px; }
 .nav:not(.is-open) .nav__actions > .btn--primary:hover { color:white; background:var(--blue); }
-.nav .download, .print .arrow, .playback svg {
+.nav .download, .print .arrow {
   fill:none; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round; width:17px; height:17px; flex:none;
 }
 @media(min-width:1024px) {

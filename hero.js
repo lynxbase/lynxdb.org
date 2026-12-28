@@ -2,7 +2,7 @@ import { figureLoop } from './loop.js';
 import { chapters } from './hero-screens.js';
 import { lakeScene } from './hero-lake.js';
 
-const win = document.querySelector('.hero__window[data-ui-pause-host]');
+const win = document.querySelector('.hero__window');
 const bx = win?.querySelector('.bx');
 if (bx) {
   // Replace the static, no-script example with the interactive console.
@@ -48,5 +48,5 @@ if (bx) {
       end: () => variants[selected].end(),
     };
   });
-  const loop = figureLoop({ root: win, box: win, scenes, first: scenes[0].end, rest: 0 });
+  const loop = figureLoop({ root: win, scenes, first: scenes[0].end, rest: 0 });
 }

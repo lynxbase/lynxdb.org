@@ -12,10 +12,6 @@
 .igx-summary strong + strong { border-left:1px solid var(--lx-300); padding-left:18px; }
 .igx-detail { border-top:1px solid var(--lx-300); gap:10px; color:var(--lx-700); overflow-wrap:anywhere; }
 .igx-detail svg { width:18px; flex:none; color:var(--action); }
-.igx-pause {
-  margin-left:auto; background:var(--lx-100); font:700 13px/1 var(--font-text); color:var(--lx-950);
-  width:34px; height:34px; border:1px solid var(--lx-300); border-radius:50%; cursor:pointer;
-}
 .igx-map {
   position:relative; isolation:isolate; display:grid; grid-template-columns:19% 15% 16% 21%;
   justify-content:space-between; padding:26px 3%; align-items:center; min-height:350px;

@@ -1,7 +1,6 @@
 const art = document.querySelector('.print__art');
 const hero = art.parentElement;
 const canvas = art.querySelector('canvas');
-const playback = hero.querySelector('.playback');
 const reading = matchMedia(document.getElementById('reading-layout').media);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -109,10 +108,10 @@ function mount(gl) {
   let render = makeRenderer(gl);
   const pointer = { x: .8, y: .5, strength: 0 };
   const target = { ...pointer };
-  let elapsed = 0, frame = 0, previous = 0, visible = false, paused = false;
+  let elapsed = 0, frame = 0, previous = 0, visible = false;
   function animate(now) {
     frame = 0;
-    const running = visible && !document.hidden && !reading.matches && !reduced.matches && !paused;
+    const running = visible && !document.hidden && !reading.matches && !reduced.matches;
     if (running) {
       const dt = Math.min((now-previous)/1000, .05);
       previous = now;
@@ -123,8 +122,6 @@ function mount(gl) {
     render(reading.matches || reduced.matches ? 0 : elapsed, pointer);
   }
   function refresh() {
-    playback.hidden = reading.matches || reduced.matches;
-    playback.setAttribute('aria-label', paused ? 'Play gradient' : 'Pause gradient');
     if (!frame) frame = requestAnimationFrame(animate);
   }
   hero.addEventListener('pointermove', e => {
@@ -134,7 +131,6 @@ function mount(gl) {
     target.strength = 1;
   });
   hero.addEventListener('pointerleave', () => { target.strength = 0; });
-  playback.onclick = () => { paused = !paused; refresh(); };
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; refresh(); }).observe(art);
   new ResizeObserver(refresh).observe(art);
   for (const media of [reading, reduced]) media.addEventListener('change', refresh);
