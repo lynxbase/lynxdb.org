@@ -1,5 +1,13 @@
 #top .print { padding:0; height:auto; min-height:0; position:relative; isolation:isolate; overflow:hidden; }
 .print__art { position:absolute; inset:0; z-index:-1; }
+@media (min-width:1024px) and (hover:hover) and (pointer:fine) {
+  #top .print.wave-extended { overflow:visible; }
+  .wave-extended .print__art {
+    bottom:-22%; pointer-events:none;
+    mask-image:linear-gradient(black 90%, transparent);
+  }
+  #top .wave-extended + .console { background:transparent; position:relative; }
+}
 .print canvas { width:100%; height:100%; display:block; }
 #top .print > .wrap { height:auto; position:relative; padding-block:clamp(58px,5.6vw,100px) clamp(118px,10.6vw,176px); }
 .print__copy { width:fit-content; }
@@ -25,6 +33,8 @@
 .swatches label svg { position:absolute; right:6px; width:14px; pointer-events:none; }
 .swatches select { appearance:none; padding:8px 26px 8px 8px; font:480 14px/1.3 var(--font-text); field-sizing:content; }
 .swatches .playback { border:0; }
+.swatches .wave-toggle { width:auto; padding-inline:14px; font-size:14px; border-radius:999px; }
+.swatches .wave-toggle[aria-pressed=true] { background:var(--ink); color:var(--bg); }
 .playback[aria-label^="Pause"] path:last-child,.playback[aria-label^="Play"] path:first-child { display:none; }
 .swatches .playback svg { stroke-width:2.4; }
 #top .console { height:auto; min-height:0; background:var(--night); padding-block:clamp(32px,3.8vw,60px); }
@@ -52,8 +62,6 @@ html[data-theme="dark"] .cx__seg button[aria-pressed=true] { background:#343642;
   .print__links { margin-top:24px; gap:10px; }
   .print__links a { height:46px; font-size:15px; padding:0 18px; }
   .dispatch { font-size:13px; }
-}
-@media(max-width:600px) {
 }
 @media(max-width:359px) {
   .print__links a { padding-inline:12px; }

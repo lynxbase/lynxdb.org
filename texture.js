@@ -1,4 +1,5 @@
 const art = document.querySelector('.print__art');
+const hero = art.parentElement;
 const canvas = art.querySelector('canvas');
 const controls = document.querySelector('.swatches');
 const select = controls.querySelector('select');
@@ -16,7 +17,7 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform vec2 size, cursor;
-uniform float time, scale, influence;
+uniform float time, scale, influence, heroHeight;
 uniform bool small;
 uniform int textureID;
 out vec4 color;
@@ -85,10 +86,11 @@ vec3 silk(float d, float f) {
 
 void main() {
   vec2 px = vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)/scale;
-  vec2 res = size/scale;
+  // Extra pixels below the hero continue the field at the same scale.
+  vec2 res = vec2(size.x/scale,heroHeight);
   vec2 p = px/res;
   ground = ink;
-  float edge = small ? smoothstep(0.,.24,p.y) : smoothstep(.25,.55,p.x-.33*pow(1.-p.y,1.25));
+  float edge = small ? smoothstep(0.,.24,p.y) : smoothstep(.25,.55,p.x-.33*pow(max(0.,1.-p.y),1.25));
   if (edge < .001) { color = vec4(ground,1.); return; }
   float d = field(p);
   float amount = maskAt(d);
@@ -162,7 +164,7 @@ function makeRenderer(gl) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniform = key => gl.getUniformLocation(program, key);
-  const locations = Object.fromEntries(['size','scale','time','cursor','influence','textureID','small'].map(key => [key, uniform(key)]));
+  const locations = Object.fromEntries(['size','scale','time','cursor','influence','textureID','small','heroHeight'].map(key => [key, uniform(key)]));
   return (time, pointer, mode) => {
     const ratio = Math.min(devicePixelRatio, 2, 3200 / art.clientWidth);
     const w = Math.round(art.clientWidth * ratio);
@@ -174,6 +176,7 @@ function makeRenderer(gl) {
     }
     gl.uniform2f(locations.size, w, h);
     gl.uniform1f(locations.scale, ratio);
+    gl.uniform1f(locations.heroHeight, reading.matches ? art.clientHeight : hero.clientHeight);
     gl.uniform1f(locations.time, time);
     gl.uniform2f(locations.cursor, pointer.x, pointer.y);
     gl.uniform1f(locations.influence, pointer.strength);
@@ -212,13 +215,13 @@ function mount(gl) {
     playback.setAttribute('aria-label', paused ? 'Play gradient' : 'Pause gradient');
     if (!frame) frame = requestAnimationFrame(animate);
   }
-  art.parentElement.addEventListener('pointermove', e => {
-    const rect = art.getBoundingClientRect();
+  hero.addEventListener('pointermove', e => {
+    const rect = hero.getBoundingClientRect();
     target.x = (e.clientX-rect.x)/rect.width;
     target.y = (e.clientY-rect.y)/rect.height;
     target.strength = 1;
   });
-  art.parentElement.addEventListener('pointerleave', () => { target.strength = 0; });
+  hero.addEventListener('pointerleave', () => { target.strength = 0; });
   playback.onclick = () => { paused = !paused; refresh(); };
   select.onchange = () => {
     const url = new URL(location.href);
@@ -239,6 +242,26 @@ function mount(gl) {
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(frame); frame = 0; });
   canvas.addEventListener('webglcontextrestored', () => { render = makeRenderer(gl); refresh(); });
   update();
+}
+
+if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'wave-toggle';
+  toggle.textContent = 'Extend wave';
+  function extend(enabled) {
+    hero.classList.toggle('wave-extended', enabled);
+    toggle.setAttribute('aria-pressed', String(enabled));
+  }
+  extend(new URLSearchParams(location.search).get('wave') !== 'clip');
+  toggle.onclick = () => {
+    const enabled = !hero.classList.contains('wave-extended');
+    extend(enabled);
+    const url = new URL(location.href);
+    url.searchParams.set('wave', enabled ? 'extend' : 'clip');
+    history.replaceState(null, '', url);
+  };
+  controls.append(toggle);
 }
 
 const gl = canvas.getContext('webgl2', { alpha:false, antialias:false });
