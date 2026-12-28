@@ -5,6 +5,10 @@
 The LynxDB website: one static page at the repository root (`index.html`, `site.css` and a few ES
 modules) and a [Markdown blog](blog-src/README.md). `assets/` holds the page's layout and motion kit.
 
+The [brand kit](https://lynxdb.org/brand/) uses the standalone artwork in
+[`assets/brand/`](assets/brand/) and the root `favicon.ico`. Run `python3 tools/brand-kit.py`
+after changing those files to refresh the downloadable ZIP.
+
 The tools and tasks are in `mise.toml` ([mise](https://mise.jdx.dev); Node is pinned in `mise.lock`):
 
 ```sh
