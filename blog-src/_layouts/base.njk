@@ -8,7 +8,7 @@
 {%- set pageUrl = site.url + '/blog' + page.url -%}
 {%- endif -%}
 <!doctype html>
-<html lang="en" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<html lang="en" data-theme="dark" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -33,29 +33,17 @@
 {%- endif %}
 <script type="application/ld+json">{{ site | blogSchema(page, title, description or excerpt, image, authors, tags) | safe }}</script>
 <link rel="icon" href="{{ toSite }}img/lynxdb-appicon-moss.svg" type="image/svg+xml">
-<meta name="theme-color" content="#f1f3ef">
+<meta name="theme-color" content="#07080f">
 <link rel="alternate" type="application/atom+xml" title="{{ site.title }}" href="{{ toBlog }}feed.xml">
 <link rel="preload" href="{{ toSite }}fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{ toSite }}fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ toSite }}assets/system.css">
 <link rel="stylesheet" href="{{ toSite }}assets/motion/motion.css">
-<script src="{{ toSite }}theme.js?v=3"></script>
-<style>
-:root {
-  --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
-  --p-accent: #227847; --p-accent-ink: #f1f3ef; --p-action: #227847; --p-action-ink: #f1f3ef;
-  --p-inv-bg: #171b17; --p-inv-surface: #232723; --p-inv-ink: #f1f3ef; --p-inv-muted: #969994;
-  --p-inv-accent: #227847; --p-inv-accent-ink: #f1f3ef; --p-inv-action: #227847; --p-inv-action-ink: #f1f3ef;
-  --font-display: "Geist", system-ui, sans-serif;
-  --font-text: "Geist", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 600;
-  --display-tracking: -0.035em;
-  --display-tracking-xl: -0.045em;
-}
-</style>
+<script src="{{ toSite }}consent.js"></script>
 <link rel="stylesheet" href="{{ toSite }}site.css">
+<link rel="stylesheet" href="{{ toSite }}dark.css">
 <link rel="stylesheet" href="{{ toBlog }}blog.css">
+{% if policy %}<link rel="stylesheet" href="{{ toSite }}policies.css">{% endif %}
 </head>
 <body class="blog-page">
 {% include "nav.njk" %}

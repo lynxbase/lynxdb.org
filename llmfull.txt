@@ -8,13 +8,13 @@ The documentation is published separately at https://docs.lynxdb.org/.
 
 Source: https://lynxdb.org/
 
-[Query S3 without a server See how](https://lynxdb.org/blog/serverless-logs/#move-the-query-to-s3)
+[LynxDB on S3 Read the series](https://lynxdb.org/blog/s3-storage/)
 
-# S3-native search and analytics
+# Search logs where they live.
 
-Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.
+Run SQL or PPL on local files, Parquet in S3, and Apache Iceberg tables. One open-source database, one binary.
 
-[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/) [Install LynxDB](https://lynxdb.org/#install)
+[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/) [GitHub](https://github.com/lynxbase/lynxdb)
 
 ## Keep logs on disk or in S3
 
@@ -22,69 +22,25 @@ Run `lynxdb server` to ingest logs as they arrive. Keep recent data on NVMe and 
 
 [Run the server](https://docs.lynxdb.org/docs/getting-started/server-mode)
 
-## How LynxDB searches your data
+## Benchmarks
 
-A trace lookup across a million events in 20 Parquet files on S3 took 199 ms with local NVMe indexes and 335 ms without them. [Warm medians on AWS m7gd.2xlarge](https://lynxdb.org/blog/serverless-logs/#measure-the-lifetime-of-the-cache)
+LynxDB
 
-### Filter and aggregate
+**20.4×** faster than ClickHouse
 
-Find the hosts returning the most HTTP 5xx errors and separate slow requests from fast ones. Write the query as a PPL pipeline or a SQL statement.
+16 warm queries on recent logs · 1 billion OpenTelemetry events
 
-A PPL query in six steps: source=web, where status >= 500, eval slow = response\_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10
+[View results](https://benchmark.lynxdb.org/systems/searchbench?scale=1b&version=7791d8b)
 
-### Extract fields at query time
+Log scale · Lower is better
 
-Read JSON, syslog, and plain text without defining a schema first. Pull a status code or host from the original line when you need it.
+LynxDB on AWS m6i.8xlarge · Peers on GCP n2-standard-32
 
-A plain-text log line and the fields LynxDB extracts from it: \_time 2026-11-17 08:00:00.105, host web-03, level ERROR, status 502, msg GET /api/v1/users completed
+Methodology
 
-### Skip irrelevant blocks
+SearchBench Q68–83. Total of the fastest warm run for each query.
 
-Token filters rule out blocks before a search reads them. On S3, optional indexes let LynxDB skip Parquet pages without changing the source files.
-
-A search for one path against 48 storage blocks: three are read, the other 45 are skipped
-
-## Measured on a billion events
-
-JSONBench loads 1 billion Bluesky events as JSON and times five queries over them. Its combined score weighs the hot runs at 60%, the cold run at 20%, the size on disk and the load time at 10% each. Lower is better.
-
-LynxDB loaded a billion Bluesky events in 824 seconds and used 92.7 GB on disk. The five JSONBench queries took 0.18 seconds in total with a warm cache.
-
-[Read the JSONBench analysis](https://lynxdb.org/blog/lynxdb-on-jsonbench/) [See the raw results](https://github.com/lynxbase/ClickBench/tree/main/json/lynxdb)
-
-AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the other rows are the results published in ClickBench.
-
-**Combined score**log scale
-
-1.  LynxDB**×1.00**
-2.  ClickHouse**×19.03**
-3.  VictoriaLogs**×29.55**
-4.  Elasticsearch**×65.22**
-5.  OpenSearch**×399.68**
-
-**Load time**log scale
-
-1.  LynxDB**824 s**
-2.  ClickHouse**6,042 s**
-3.  VictoriaLogs**1,078 s**
-4.  Elasticsearch**22,255 s**
-5.  OpenSearch**64,360 s**
-
-**Size on disk**GB
-
-1.  LynxDB**92.7**
-2.  ClickHouse**195.8**
-3.  VictoriaLogs**121.4**
-4.  Elasticsearch**384.7**
-5.  OpenSearch**285.1**
-
-| Hot query time | LynxDB | ClickHouse | VictoriaLogs | Elasticsearch | OpenSearch |
-| --- | --- | --- | --- | --- | --- |
-| **Q1** count by collection | 0.0012 s | 0.239 s | 0.033 s | 0.618 s | 19.922 s |
-| **Q2** creates and users | 0.049 s | 2.767 s | 19.155 s | 4.930 s | 59.570 s |
-| **Q3** creates by hour | 0.062 s | 2.302 s | 1.521 s | 14.213 s | 412.161 s |
-| **Q4** first posters | 0.0028 s | 0.757 s | 5.914 s | 3.443 s | 6.960 s |
-| **Q5** longest activity | 0.063 s | 0.805 s | 8.053 s | 3.887 s | 18.367 s |
+LynxDB build 7791d8b, 27 December 2026. Query result caching was disabled. LynxDB uses indexes to skip blocks that cannot match a filter. [How block skipping works](https://lynxdb.org/blog/serverless-logs/#what-a-count-can-skip)
 
 ## Search a petabyte of logs in S3
 
@@ -94,7 +50,7 @@ Example workload: 1 PB of Parquet in one S3 bucket across six datasets. The lake
 
 ## Start with one log file
 
-Install LynxDB and query a local file without a server. For SQL, `--lake` and S3 storage, build from `main` with Go.
+Install LynxDB and run your first SQL or PPL query on a local file. No server required.
 
 [Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/)
 
@@ -143,27 +99,6 @@ Clone from GitHub and build locally with Go 1.27 or later.
 
 [Installation guide](https://docs.lynxdb.org/docs/getting-started/install/) [All releases](https://github.com/lynxbase/lynxdb/releases)
 
-### [Query a log file without a server](https://docs.lynxdb.org/docs/getting-started/pipe-mode)
-
-```console
-$ lynxdb query --file app.log \
-    'stats count() by level'
-```
-
-### [Load a log file into the server](https://docs.lynxdb.org/docs/getting-started/server-mode)
-
-```console
-$ lynxdb server
-$ lynxdb ingest access.log --index web
-```
-
-### [Count events in Parquet on S3](https://lynxdb.org/blog/serverless-logs/#move-the-query-to-s3)
-
-```console
-$ lynxdb sql --lake s3://my-bucket/logs/ \
-    'SELECT count(*) FROM main'
-```
-
 ### Contact
 
 *   General inquiries: [contact@lynxdb.org](mailto:contact@lynxdb.org)
@@ -180,47 +115,75 @@ Querying logs with LynxDB, how its engine reads them, and what each release chan
 
 [Feed](https://lynxdb.org/blog/feed.xml)
 
+LynxDB on S3 · 1
+
+25 December 2026 · 9 min read
+
 ## [Five S3 reads for a trace, zero on the second pass](https://lynxdb.org/blog/s3-storage/)
 
 A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
 
-[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 25 December 2026 · 9 min read
+[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/)
+
+LynxDB on S3 · 2
+
+25 December 2026 · 9 min read
 
 ## [When can a Parquet indexer delete an SQS message?](https://lynxdb.org/blog/lake-indexing/)
 
 We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
 
-[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 25 December 2026 · 9 min read
+[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/)
+
+LynxDB on S3 · 3
+
+25 December 2026 · 8 min read
 
 ## [When should a log query outlive its process?](https://lynxdb.org/blog/serverless-logs/)
 
 A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
 
-[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 25 December 2026 · 8 min read
+[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/)
+
+LynxDB on S3 · 4
+
+25 December 2026 · 9 min read
 
 ## [What lets a trace lookup skip 64 of 65 blocks?](https://lynxdb.org/blog/query-speed/)
 
 One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
 
-[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 25 December 2026 · 9 min read
+[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/)
+
+Engine
+
+27 November 2026 · 16 min read
 
 ## [Twenty-eight bytes from the end: inside the LynxDB engine](https://lynxdb.org/blog/inside-the-lynxdb-engine/)
 
 LynxDB opens a part file from its last 28 bytes, which locate a footer that describes every block: its first sort key, its key runs, its rows per hour. This post follows the Bluesky events from JSON lines into that footer, shows which queries end there and what the design costs, and sets each piece beside ClickHouse's MergeTree.
 
-[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 27 November 2026 · 16 min read
+[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/)
+
+Benchmarks
+
+27 November 2026 · 17 min read
 
 ## [Fourteen blocks of 61,246: how LynxDB answers JSONBench in 0.18 s](https://lynxdb.org/blog/lynxdb-on-jsonbench/)
 
 LynxDB answers JSONBench's five queries over 1 billion Bluesky events in 0.18 s on a warm cache; ClickHouse's published result is 6.9 s. Most of the answer comes from metadata kept per block: the exact distinct count in Q2 opens 14 of 61,246 blocks. Without its sort key LynxDB takes 10.2 s, and ClickHouse is faster.
 
-[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 27 November 2026 · 17 min read
+[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/)
+
+Using LynxDB
+
+27 November 2026 · 4 min read
 
 ## [Five questions for an access log, answered from the shell](https://lynxdb.org/blog/querying-an-access-log/)
 
 lynxdb query loads a log file, runs one PPL query over it and exits, with no server to start. We ask a 1,000-line access log where its server errors come from and when they happened.
 
-[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/) · 27 November 2026 · 4 min read
+[Evgenii Orlov](https://lynxdb.org/blog/@evgenii.orlov/)
 
 ### Contact
 
@@ -238,11 +201,15 @@ Source: https://lynxdb.org/blog/@evgenii.orlov/
 
 [evgenii@lynxdb.org](mailto:evgenii@lynxdb.org)
 
+LynxDB on S3 · 1
+
 25 December 2026 · 9 min read
 
 ## [Five S3 reads for a trace, zero on the second pass](https://lynxdb.org/blog/s3-storage/)
 
 A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
+
+LynxDB on S3 · 2
 
 25 December 2026 · 9 min read
 
@@ -250,11 +217,15 @@ A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 m
 
 We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
 
+LynxDB on S3 · 3
+
 25 December 2026 · 8 min read
 
 ## [When should a log query outlive its process?](https://lynxdb.org/blog/serverless-logs/)
 
 A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
+
+LynxDB on S3 · 4
 
 25 December 2026 · 9 min read
 
@@ -262,17 +233,23 @@ A count over a million events took 165 ms against raw Parquet, 244 ms with remot
 
 One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
 
+Engine
+
 27 November 2026 · 16 min read
 
 ## [Twenty-eight bytes from the end: inside the LynxDB engine](https://lynxdb.org/blog/inside-the-lynxdb-engine/)
 
 LynxDB opens a part file from its last 28 bytes, which locate a footer that describes every block: its first sort key, its key runs, its rows per hour. This post follows the Bluesky events from JSON lines into that footer, shows which queries end there and what the design costs, and sets each piece beside ClickHouse's MergeTree.
 
+Benchmarks
+
 27 November 2026 · 17 min read
 
 ## [Fourteen blocks of 61,246: how LynxDB answers JSONBench in 0.18 s](https://lynxdb.org/blog/lynxdb-on-jsonbench/)
 
 LynxDB answers JSONBench's five queries over 1 billion Bluesky events in 0.18 s on a warm cache; ClickHouse's published result is 6.9 s. Most of the answer comes from metadata kept per block: the exact distinct count in Q2 opens 14 of 61,246 blocks. Without its sort key LynxDB takes 10.2 s, and ClickHouse is faster.
+
+Using LynxDB
 
 27 November 2026 · 4 min read
 
@@ -2603,19 +2580,15 @@ Source: https://lynxdb.org/cookies/
 
 # Cookie policy
 
-Updated 26 December 2026
+Updated 28 December 2026
 
-You can read the website and blog, download LynxDB and run the demos with optional features turned off. Use **Cookie settings** on any page to accept, reject or change your choices.
+You can read the website and blog, download LynxDB and run the demos with analytics turned off. Use **Cookie settings** on any page to accept, reject or change your choices.
 
 ## [Essential storage](https://lynxdb.org/cookies/#essential-storage)
 
-After you choose, we set a first-party cookie named `__Host-lynxdb-consent` for 180 days. It records the version of the notice and whether you allowed each optional feature. It contains no advertising ID. We use the same lifetime for acceptance and rejection. The cookie lets the server apply your decision on the next page and keeps the prompt from reappearing.
+After you choose, we set a first-party cookie named `__Host-lynxdb-consent` for 180 days. It records the version of the notice and whether you allowed analytics. It contains no advertising ID. We use the same lifetime for acceptance and rejection. The cookie lets the server apply your decision on the next page and keeps the prompt from reappearing.
 
 Cloudflare may set security cookies when checking for automated requests or abuse. For example, `cf_clearance` records a successful security challenge for the configured challenge passage period. See [Cloudflare’s cookie list](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/) for details and lifetimes.
-
-## [Remember my theme](https://lynxdb.org/cookies/#remember-my-theme)
-
-If you allow preferences and choose a theme, your browser stores `light` or `dark` under `lynxdb-theme` in local storage. This value stays on your device. We delete it when you turn preferences off or when the site next loads without valid permission. Without permission, you can still change the theme on the current page.
 
 ## [Web analytics](https://lynxdb.org/cookies/#web-analytics)
 
@@ -2623,9 +2596,9 @@ If you allow analytics, Cloudflare may load its [performance beacon](https://dev
 
 ## [Change or remove your choice](https://lynxdb.org/cookies/#change-or-remove-your-choice)
 
-Open **Cookie settings** below and select **Reject all** to turn both optional features off. To allow just one feature, choose **Customize**, select it and save. Turning analytics off reloads a page that had analytics enabled.
+Open **Cookie settings** below and select **Reject analytics** or **Accept analytics**. Turning analytics off reloads a page that had analytics enabled.
 
-Your choices apply to this browser and hostname. Clearing site data removes your choice. If your browser blocks cookies, the next page will ask again and optional features stay off.
+Your choices apply to this browser and hostname. Clearing site data removes your choice. If your browser blocks cookies, the next page will ask again and analytics stays off.
 
 ### Contact
 
@@ -2639,7 +2612,7 @@ Source: https://lynxdb.org/privacy/
 
 # Privacy policy
 
-Updated 26 December 2026
+Updated 28 December 2026
 
 Evgenii Orlov operates lynxdb.org and is the controller for this site and its blog. Contact [contact@lynxdb.org](mailto:contact@lynxdb.org) about your data. This policy covers the website, including www.lynxdb.org. It does not cover a database you run yourself or the separate services linked from this site.
 
@@ -2653,9 +2626,9 @@ The site uses Cloudflare Workers Logs for diagnostics. When the Worker serves Ma
 
 The terminal examples run in your browser with sample data. The installer uses browser information locally to select a platform. It can ask dl.lynxdb.org for the current release number and tag. That request does not include your platform selection.
 
-## [Optional features](https://lynxdb.org/privacy/#optional-features)
+## [Optional analytics](https://lynxdb.org/privacy/#optional-analytics)
 
-With your consent, we can remember your theme, allow Cloudflare Web Analytics, or both. Each purpose has its own setting. Analytics can report the page, referring site, device and browser characteristics, approximate location and performance measurements such as load time. We use these measurements to find slow pages and understand which content people read.
+With your consent, we use Cloudflare Web Analytics. Analytics can report the page, referring site, device and browser characteristics, approximate location and performance measurements such as load time. We use these measurements to find slow pages and understand which content people read.
 
 [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/faq/) keeps full-resolution measurements for seven days, then samples the data. Its dashboard makes up to six months of history available. We do not sell personal information or use advertising trackers.
 

@@ -47,18 +47,10 @@
     loaded = true;
     import('./assets/motion/motion.js');
     import('./assets/layout/layout.js');
-    import('./hero-river.js');
     import('./hero.js');
     import('./webui.js');
     import('./ingest.js');
 
-    const grid = document.querySelector('.eg__grid');
-    const read = new Set([9, 26, 41]);
-    for (let n = 0; n < 48; n++) {
-      const i = document.createElement('i');
-      if (read.has(n)) i.className = 'r';
-      grid.append(i);
-    }
     if (installer && !installer.classList.contains('is-mobile') && location.origin === 'https://lynxdb.org') {
       refreshDownloads(installer).catch(() => {});
     }

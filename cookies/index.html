@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<html lang="en" data-theme="dark" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cookie policy · LynxDB</title>
-<meta name="description" content="Essential storage, optional theme preferences and Cloudflare Web Analytics on lynxdb.org.">
+<meta name="description" content="Essential storage and optional Cloudflare Web Analytics on lynxdb.org.">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://lynxdb.org/cookies/">
 <link rel="alternate" type="text/markdown" href="https://lynxdb.org/cookies.md">
@@ -12,46 +12,32 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="LynxDB">
 <meta property="og:title" content="Cookie policy">
-<meta property="og:description" content="Essential storage, optional theme preferences and Cloudflare Web Analytics on lynxdb.org.">
+<meta property="og:description" content="Essential storage and optional Cloudflare Web Analytics on lynxdb.org.">
 <meta property="og:url" content="https://lynxdb.org/cookies/">
 <meta property="og:image" content="https://lynxdb.org/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/../cookies/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/../cookies/#article","mainEntityOfPage":"https://lynxdb.org/blog/../cookies/","headline":"Cookie policy","description":"Essential storage, optional theme preferences and Cloudflare Web Analytics on lynxdb.org.","datePublished":"2026-12-26","author":[],"keywords":[],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/../cookies/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/../cookies/#article","mainEntityOfPage":"https://lynxdb.org/blog/../cookies/","headline":"Cookie policy","description":"Essential storage and optional Cloudflare Web Analytics on lynxdb.org.","datePublished":"2026-12-26","author":[],"keywords":[],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"}}</script>
 <link rel="icon" href="../img/lynxdb-appicon-moss.svg" type="image/svg+xml">
-<meta name="theme-color" content="#f1f3ef">
+<meta name="theme-color" content="#07080f">
 <link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../blog/feed.xml">
 <link rel="preload" href="../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/system.css">
 <link rel="stylesheet" href="../assets/motion/motion.css">
-<script src="../theme.js?v=3"></script>
-<style>
-:root {
-  --p-bg: #f1f3ef; --p-surface: #fdfefc; --p-ink: #171b17; --p-muted: #616760;
-  --p-accent: #227847; --p-accent-ink: #f1f3ef; --p-action: #227847; --p-action-ink: #f1f3ef;
-  --p-inv-bg: #171b17; --p-inv-surface: #232723; --p-inv-ink: #f1f3ef; --p-inv-muted: #969994;
-  --p-inv-accent: #227847; --p-inv-accent-ink: #f1f3ef; --p-inv-action: #227847; --p-inv-action-ink: #f1f3ef;
-  --font-display: "Geist", system-ui, sans-serif;
-  --font-text: "Geist", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 600;
-  --display-tracking: -0.035em;
-  --display-tracking-xl: -0.045em;
-}
-</style>
+<script src="../consent.js"></script>
 <link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../dark.css">
 <link rel="stylesheet" href="../blog/blog.css">
+<link rel="stylesheet" href="../policies.css">
 </head>
 <body class="blog-page">
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#content">Skip to content</a>
-    <a class="nav__logo brand" href="../"><img class="brand__mark" data-mark src="../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30">LynxDB</a>
+    <a class="nav__logo brand" href="../"><img class="brand__mark" src="../img/lynxdb-mark-faceted-on-dark.svg" alt="" width="22" height="30">LynxDB</a>
     <nav class="nav__links" aria-label="Main">
-      <div class="nav__item"><a class="nav__link" href="../#server">Server</a></div>
-      <div class="nav__item"><a class="nav__link" href="../#engine">Engine</a></div>
-      <div class="nav__item"><a class="nav__link" href="../#benchmark">Benchmark</a></div>
-      <div class="nav__item"><a class="nav__link" href="../#ingest">Ingest</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#benchmark">Benchmarks</a></div>
+      <div class="nav__item"><a class="nav__link" href="../#ingest">S3 indexing</a></div>
       <div class="nav__item">
         <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu">
@@ -74,9 +60,7 @@
       <div class="nav__item"><a class="nav__link" href="../blog/">Blog</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="nav__link" href="https://github.com/lynxbase/lynxdb">GitHub</a>
-      <a class="btn btn--primary" href="../#install">Install LynxDB</a>
-      <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
+      <a class="btn btn--primary" href="../#install">Install LynxDB<svg class="download" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg></a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -96,18 +80,17 @@
   </nav>
   <article>
     <h1>Cookie policy</h1>
-    <p class="post-meta">Updated <time datetime="2026-12-26">26 December 2026</time></p>
-    <div class="prose"><p>You can read the website and blog, download LynxDB and run the demos with optional features turned off. Use <strong>Cookie settings</strong> on any page to accept, reject or change your choices.</p>
+    <p class="post-meta">Updated <time datetime="2026-12-28">28 December 2026</time></p>
+    <div class="spectrum" aria-hidden="true"></div>
+    <div class="prose"><p>You can read the website and blog, download LynxDB and run the demos with analytics turned off. Use <strong>Cookie settings</strong> on any page to accept, reject or change your choices.</p>
 <h2 id="essential-storage" tabindex="-1"><a class="heading-link" href="#essential-storage">Essential storage</a></h2>
-<p>After you choose, we set a first-party cookie named <code class="nowrap">__Host-lynxdb-consent</code> for 180 days. It records the version of the notice and whether you allowed each optional feature. It contains no advertising ID. We use the same lifetime for acceptance and rejection. The cookie lets the server apply your decision on the next page and keeps the prompt from reappearing.</p>
+<p>After you choose, we set a first-party cookie named <code class="nowrap">__Host-lynxdb-consent</code> for 180 days. It records the version of the notice and whether you allowed analytics. It contains no advertising ID. We use the same lifetime for acceptance and rejection. The cookie lets the server apply your decision on the next page and keeps the prompt from reappearing.</p>
 <p>Cloudflare may set security cookies when checking for automated requests or abuse. For example, <code class="nowrap">cf_clearance</code> records a successful security challenge for the configured challenge passage period. See <a href="https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/">Cloudflare’s cookie list</a> for details and lifetimes.</p>
-<h2 id="remember-my-theme" tabindex="-1"><a class="heading-link" href="#remember-my-theme">Remember my theme</a></h2>
-<p>If you allow preferences and choose a theme, your browser stores <code class="nowrap">light</code> or <code class="nowrap">dark</code> under <code class="nowrap">lynxdb-theme</code> in local storage. This value stays on your device. We delete it when you turn preferences off or when the site next loads without valid permission. Without permission, you can still change the theme on the current page.</p>
 <h2 id="web-analytics" tabindex="-1"><a class="heading-link" href="#web-analytics">Web analytics</a></h2>
 <p>If you allow analytics, Cloudflare may load its <a href="https://developers.cloudflare.com/web-analytics/get-started/rum-beacon/">performance beacon</a> on subsequent pages. It measures page views and loading performance without using analytics cookies or local storage. We keep this separate from essential network security and server logs. The <a href="../privacy/">privacy policy</a> describes the data, recipients and retention periods.</p>
 <h2 id="change-or-remove-your-choice" tabindex="-1"><a class="heading-link" href="#change-or-remove-your-choice">Change or remove your choice</a></h2>
-<p>Open <strong>Cookie settings</strong> below and select <strong>Reject all</strong> to turn both optional features off. To allow just one feature, choose <strong>Customize</strong>, select it and save. Turning analytics off reloads a page that had analytics enabled.</p>
-<p>Your choices apply to this browser and hostname. Clearing site data removes your choice. If your browser blocks cookies, the next page will ask again and optional features stay off.</p>
+<p>Open <strong>Cookie settings</strong> below and select <strong>Reject analytics</strong> or <strong>Accept analytics</strong>. Turning analytics off reloads a page that had analytics enabled.</p>
+<p>Your choices apply to this browser and hostname. Clearing site data removes your choice. If your browser blocks cookies, the next page will ask again and analytics stays off.</p>
 </div>
   </article>
 </div>
@@ -119,7 +102,7 @@
     <div class="closing__links">
       <div class="grid">
         <div class="span-4 stack-4">
-          <a class="nav__logo brand" href="../"><img class="brand__mark" data-mark src="../img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
+          <a class="nav__logo brand" href="../"><img class="brand__mark" src="../img/lynxdb-mark-faceted-on-dark.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
           <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
           <div class="footer__contact">
             <h3>Contact</h3>
@@ -129,7 +112,7 @@
             </ul>
           </div>
         </div>
-        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../#server">Server</a></li><li><a href="../#engine">Engine</a></li><li><a href="../#benchmark">Benchmark</a></li><li><a href="../#ingest">Ingest</a></li><li><a href="../blog/">Blog</a></li></ul></div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../#server">Web UI</a></li><li><a href="../#benchmark">Benchmarks</a></li><li><a href="../#ingest">S3 indexing</a></li><li><a href="../blog/">Blog</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Community</h3><ul><li><a href="https://github.com/lynxbase/lynxdb">GitHub</a></li><li><a href="https://discord.gg/RgggCFdgWK">Discord</a></li><li><a href="https://github.com/lynxbase/lynxdb/releases">Releases</a></li><li><a href="https://github.com/lynxbase/lynxdb/blob/main/CONTRIBUTING.md">Contributing</a></li><li class="footer__more"><a href="https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md">Security</a></li></ul></div>
       </div>
