@@ -72,7 +72,7 @@ main > .hero--centred {
 .bx { display: flex; flex-direction: column; min-height: 450px; color: var(--text); text-align: left; }
 .bx [hidden] { display: none; }
 .bx__bar {
-  display: flex; align-items: center; gap: 22px; height: 50px; padding: 0 58px 0 20px;
+  display: flex; align-items: center; gap: 22px; height: 50px; padding: 0 20px;
   background: var(--chrome); border-bottom: 1px solid var(--edge);
   font: 400 12px/1 var(--font-mono); color: var(--dim); white-space: nowrap;
 }
@@ -86,7 +86,6 @@ main > .hero--centred {
 .bx__chapters button:hover, .bx__chapters button[aria-pressed=true] { color: var(--text); }
 .bx__chapters button[aria-pressed=true] { border-color: var(--lx-lime-400); }
 .bx__chapters button:focus-visible { outline: 2px solid var(--lx-lime-400); outline-offset: -2px; }
-.hero__window > .loop-pause { top: 9px; bottom: auto; right: 12px; background: var(--terminal); color: var(--text); border-color: var(--edge); box-shadow: none; }
 
 .lake-demo, .bx__body {
   display: grid; grid-template-columns: minmax(0, 1fr) 40%; flex: 1;
@@ -595,9 +594,6 @@ main > .hero--centred {
 .ig__node b { font-weight: 600; letter-spacing: -.01em; }
 .ig__at { display: grid; place-items: center; min-height: 30px; color: var(--lx-lime-400); font: 400 12px/1.35 var(--font-mono); }
 .ig__disk { display: grid; gap: 7px; padding: 12px 14px; border-radius: 8px; background: var(--lx-0); box-shadow: inset 0 0 0 1px var(--lx-300); }
-.ig__qhead { padding-right: 40px; }
-/* the loop's pause disc sits in the PPL card's head, clear of the answers */
-.ig__q > .loop-pause { top: 6px; bottom: auto; right: 8px; }
 .ig__dhead, .ig__qhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; color: var(--lx-600); font: 400 12px/1.3 var(--font-mono); white-space: nowrap; }
 .ig__dhead b, .ig__qhead b { color: var(--lx-950); font: 500 13px/1 var(--font-text); }
 .ig__size, .ig__res > div { display: grid; grid-template-columns: 52px minmax(0, 1fr) 62px; align-items: center; gap: 8px; font: 400 12px/1.3 var(--font-mono); color: var(--lx-700); }
@@ -638,8 +634,6 @@ main > .hero--centred {
 .ingest__formats { margin-top: var(--s-6); }
 .ingest__formats.mo-mq .mo-mq__track li { font: 400 15px/1.4 var(--font-mono); color: var(--muted); }
 .ingest__formats .mo-mq__track li { white-space: nowrap; }
-/* the rail ends before the pause disc, so no word passes under it */
-.ingest__formats.mo-mq .mo-mq__rail { padding-right: 0; margin-right: 56px; }
 /* before the moment mounts (or without script) the formats stand in one wrapped row */
 .ingest__formats:not(.mo-mq) .mo-mq__track { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 0; padding: 16px 0; list-style: none; }
 .ingest__formats:not(.mo-mq) .mo-mq__track li { font: 400 15px/1.4 var(--font-mono); color: var(--muted); }

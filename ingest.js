@@ -83,8 +83,7 @@ export function renderIngest(mode, study) {
     return;
   }
   view.innerHTML = `
-    <div class="igx-summary"><span>Example workload</span>${study.metrics.map(m=>`<strong>${m.includes("Parquet") ? logo("parquet") : ""}${m}</strong>`).join('')}
-      <button type="button" class="igx-pause"></button></div>
+    <div class="igx-summary"><span>Example workload</span>${study.metrics.map(m=>`<strong>${m.includes("Parquet") ? logo("parquet") : ""}${m}</strong>`).join('')}</div>
     <div class="igx-map"><svg class="igx-routes" aria-hidden="true"></svg>${study.html}</div>
     <div class="igx-detail"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3v9h13m-4-4 4 4-4 4"/></svg><span aria-live="polite">${study.hint}</span></div>`;
   cleanup = connect(view, study);
@@ -202,19 +201,14 @@ function connect(view, {routes,hint}) {
     });
     frame++;
   }
-  const pause = view.querySelector('.igx-pause');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  let stopped=false, visible=false, timer;
+  let visible=false, timer;
   function sync() {
-    const running = visible && !stopped && !reduce.matches && !document.hidden;
+    const running = visible && !reduce.matches && !document.hidden;
     map.classList.toggle('moving',running);
-    pause.hidden=reduce.matches;
-    pause.setAttribute('aria-label',stopped?'Play data flow':'Pause data flow');
-    pause.innerHTML = stopped ? '▶' : 'Ⅱ';
     clearInterval(timer);
     if (running && lanes.length) timer=setInterval(advance,95);
   }
-  pause.onclick=()=>{stopped=!stopped;sync();};
   const observer = new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
   observer.observe(view);
   document.addEventListener('visibilitychange',sync);

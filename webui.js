@@ -7,7 +7,7 @@
   the table, list and raw views, the pages, and an opened event's fields as key and value or as JSON.
   While at least a third of the window is on screen a short tour uses those controls, one action every 2.5 to
   4 s, and starts again from its first picture (design-system/motion.md): it stops on its first picture when
-  scrolled away or when the tab is hidden, its pause button holds it, and a visitor who uses a control takes
+  scrolled away or when the tab is hidden, and a visitor who uses a control takes
   over from it. Phones and reduced motion get the first picture and the working controls, with no tour.
 */
 import ui from './assets/ui/ui.js';
@@ -82,7 +82,6 @@ if (cx) init(cx);
 
 function init(cx) {
   const $ = s => cx.querySelector(s);
-  const box = cx.closest('[data-ui-pause-host]');
   const el = {
     ln: $('.cx__ln'), code: $('.cx__code'), btn: $('.cx__btn'), label: $('.cx__btn-label'), more: $('.cx__more'), menu: $('.cx__menu'),
     modes: [...cx.querySelectorAll('.cx__mode')], stat: $('.cx__stat'), progress: $('.cx__progress'),
@@ -847,8 +846,7 @@ function init(cx) {
     },
   ];
 
-  // a visitor who uses a control takes over: the tour holds where it is and the pause button shows Play
-  const loop = figureLoop({ root: cx, box, scenes: SCENES, first, onHold: hidePointer });
+  const loop = figureLoop({ root: cx, scenes: SCENES, first, onHold: hidePointer });
   cx.addEventListener('pointerdown', e => { if (e.isTrusted) loop.takeOver(); });
   cx.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) loop.takeOver(); });
 }
