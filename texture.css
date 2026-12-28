@@ -89,7 +89,6 @@ html[data-theme="dark"] :is(.cx__menu,.cx__picker,.cx__pop,.cx__tip,.cmd) { back
 html[data-theme="dark"] .cx__seg button[aria-pressed=true] { background:#343642; }
 #top .section h2 { font-weight:560; letter-spacing:-.04em; }
 #top .section h3 { letter-spacing:-.025em; }
-#top #engine { background:var(--p-surface); }
 #contact { border-top:1px solid var(--line); }
 @media not all and (min-width:1024px) and (hover:hover) and (pointer:fine) {
   #top .console, .swatches:not([hidden]) { display:none; }

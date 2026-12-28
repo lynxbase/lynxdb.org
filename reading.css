@@ -1,12 +1,7 @@
 /* Text and links on phones, touch screens and narrow windows. Only the homepage loads this file. */
 html { scroll-behavior: auto; }
 *, *::before, *::after { animation: none !important; transition: none !important; }
-#top :is(.hero-river, .hero__window, .app.ui, .panel.eg, .bench__q,
-         .ingest-study, .get__tabs, .get__panels),
-#top #benchmark :is(.bench, .lede, .bench__note) { display: none; }
-
-#top .reading-only { display: block; }
-#top #benchmark .link { display: flex; }
+#top :is(.hero__window, .app.ui, .ingest-study, .get__tabs, .get__panels) { display: none; }
 #top > section > .wrap { max-width: 650px; }
 #top > .hero--centred { padding-block: clamp(32px, 6vw, 56px); }
 #top .hero--centred > .wrap { display: block; }
@@ -27,10 +22,6 @@ html { scroll-behavior: auto; }
 #top .section .link { max-width: 100%; min-height: 32px; width: fit-content; white-space: normal; font-size: 16px; }
 #top .section-head p .link { display: flex; margin-top: 10px; }
 #top .section .stack-4 > * + * { margin-top: 12px; }
-#top #engine .grid { gap: 20px; margin-top: 22px; }
-#top #engine .card { display: flex; flex-direction: column; gap: 4px; padding: 0; }
-#engine .card h3 { font-size: 18px; }
-#top #engine .card p { font-size: 16px; }
 #top > #install { padding-block: 48px 88px; }
 #top .get .get__meta { display: flex; margin: 0; font-size: 16px; }
 #top .section .install__intro .btn { margin-top: 20px; }

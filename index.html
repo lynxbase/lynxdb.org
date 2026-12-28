@@ -89,6 +89,7 @@
   }
 </script>
 <link rel="stylesheet" href="texture.css">
+<link rel="stylesheet" href="benchmarks.css">
 </head>
 <body>
 <header class="nav nav--centre">
@@ -96,10 +97,8 @@
     <a class="skip-link" href="#top">Skip to content</a>
     <a class="nav__logo brand" href="#top"><img class="brand__mark" data-mark src="img/lynxdb-mark-faceted-on-light.svg" alt="" width="22" height="30">LynxDB</a>
     <nav class="nav__links" aria-label="Main">
-      <div class="nav__item"><a class="nav__link" href="#server">Server</a></div>
-      <div class="nav__item"><a class="nav__link" href="#engine">Engine</a></div>
       <div class="nav__item"><a class="nav__link" href="#benchmark">Benchmarks</a></div>
-      <div class="nav__item"><a class="nav__link" href="#ingest">S3</a></div>
+      <div class="nav__item"><a class="nav__link" href="#ingest">S3 indexing</a></div>
       <div class="nav__item">
         <a class="nav__link" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu">
@@ -329,114 +328,48 @@
     </div>
   </section>
 
-  <section class="section ground-surface" id="engine" aria-labelledby="engine-h">
-    <div class="wrap">
-      <div class="section-head">
-        <h2 id="engine-h">How LynxDB searches your data</h2>
-        <p>A trace lookup across a million events in 20 Parquet files on S3 took 199 ms with local NVMe indexes and 335 ms without them. <a class="link" href="blog/serverless-logs/#measure-the-lifetime-of-the-cache">Warm medians on AWS m7gd.2xlarge</a></p>
-      </div>
-      <div class="grid">
-        <article class="card card--row card--open span-4">
-          <h3>Filter and aggregate</h3>
-          <p>Find the hosts returning the most HTTP 5xx errors and separate slow requests from fast ones. Write the query as a PPL pipeline or a SQL statement.</p>
-          <div class="panel eg">
-            <div class="eg__ui" role="img" aria-label="A PPL query in six steps: source=web, where status >= 500, eval slow = response_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10">
-<pre class="eg__code"><span class="t-k">source</span>=web
-| <span class="t-k">where</span> status &gt;= <span class="t-n">500</span>
-| <span class="t-k">eval</span> slow =
-    response_time &gt; <span class="t-n">500</span>
-| <span class="t-k">stats</span> <span class="t-f">count()</span> <span class="t-k">as</span> errors
-    <span class="t-k">by</span> host, slow
-| <span class="t-k">sort</span> - errors
-| <span class="t-k">head</span> <span class="t-n">10</span></pre>
-            </div>
-          </div>
-        </article>
-        <article class="card card--row card--open span-4">
-          <h3>Extract fields at query time</h3>
-          <p>Read JSON, syslog, and plain text without defining a schema first. Pull a status code or host from the original line when you need it.</p>
-          <div class="panel eg">
-            <div class="eg__ui" role="img" aria-label="A plain-text log line and the fields LynxDB extracts from it: _time 2026-11-17 08:00:00.105, host web-03, level ERROR, status 502, msg GET /api/v1/users completed">
-            <pre class="eg__raw">2026-11-17T08:00:00.105Z <span class="nb">host=web-03</span> level=ERROR status=502 msg="GET /api/v1/users completed"</pre>
-            <dl class="eg__fields">
-              <div><dt>_time</dt><dd>2026-11-17 08:00:00.105</dd></div>
-              <div><dt>host</dt><dd>web-03</dd></div>
-              <div><dt>level</dt><dd>ERROR</dd></div>
-              <div><dt>status</dt><dd>502</dd></div>
-              <div><dt>msg</dt><dd>GET /api/v1/users completed</dd></div>
-            </dl>
-            </div>
-          </div>
-        </article>
-        <article class="card card--row card--open span-4">
-          <h3>Skip irrelevant blocks</h3>
-          <p>Token filters rule out blocks before a search reads them. On S3, optional indexes let LynxDB skip Parquet pages without changing the source files.</p>
-          <div class="panel eg">
-            <div class="eg__ui eg--blocks" role="img" aria-label="A search for one path against 48 storage blocks: three are read, the other 45 are skipped">
-              <div class="eg__q"><span class="t-k">where</span> path = <span class="t-s">"/api/v1/health"</span></div>
-              <div class="eg__grid"></div>
-              <div class="eg__key"><span><i class="r"></i>read</span><span><i></i>skipped</span></div>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
   <section class="section" id="benchmark" aria-labelledby="benchmark-h">
     <div class="wrap">
-      <div class="grid">
-        <h2 id="benchmark-h" class="span-5">Measured on a billion events</h2>
-        <div class="span-6 start-7 stack-4">
-          <p class="lede">JSONBench loads 1 billion Bluesky events as JSON and times five queries over them. Its combined score weighs the hot runs at 60%, the cold run at 20%, the size on disk and the load time at 10% each. Lower is better.</p>
-          <p class="reading-only">LynxDB loaded a billion Bluesky events in 824 seconds and used 92.7 GB on disk. The five JSONBench queries took 0.18 seconds in total with a warm cache.</p>
-          <a class="reading-only link" href="blog/lynxdb-on-jsonbench/">Read the JSONBench analysis</a>
-          <a class="link" href="https://github.com/lynxbase/ClickBench/tree/main/json/lynxdb">See the raw results</a>
-          <p class="bench__note">AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the other rows are the results published in ClickBench.</p>
+      <div class="bench-heading">
+        <h2 id="benchmark-h">Benchmarks</h2>
+        <div class="bench-suites" role="group" aria-label="Workload" hidden>
+          <button type="button" data-suite="logs" aria-pressed="true">SearchBench <b>1B</b></button>
+          <button type="button" data-suite="archive" aria-pressed="false">SearchBench <b>10B</b></button>
+          <button type="button" data-suite="json" aria-pressed="false">JSONBench <b>1B</b></button>
+          <button type="button" data-suite="hits" aria-pressed="false">ClickBench <b>100M</b></button>
         </div>
       </div>
-      <div class="grid bench">
-        <div class="bench__set span-4">
-          <div class="bench__head"><b>Combined score</b><span>log scale</span></div>
-          <ol class="bench__rows">
-              <li class="is-lx"><span>LynxDB</span><i style="--w: 2.0%"></i><b>×1.00</b></li>
-              <li><span>ClickHouse</span><i style="--w: 49.2%"></i><b>×19.03</b></li>
-              <li><span>VictoriaLogs</span><i style="--w: 56.5%"></i><b>×29.55</b></li>
-              <li><span>Elasticsearch</span><i style="--w: 69.7%"></i><b>×65.22</b></li>
-              <li><span>OpenSearch</span><i style="--w: 100.0%"></i><b>×399.68</b></li>
-          </ol>
+      <div class="bench-body">
+        <div class="bench-summary">
+          <div class="bench-name"><img src="img/lynxdb-mark-faceted-on-light.svg" alt="" width="17" height="23">LynxDB</div>
+          <div class="bench-result" aria-live="polite" aria-atomic="true">
+            <strong>20.4×</strong>
+            <span>faster than ClickHouse</span>
+          </div>
+          <p class="bench-workload">16 warm queries on recent logs · 1 billion OpenTelemetry events</p>
+          <a class="link bench-source" href="https://benchmark.lynxdb.org/systems/searchbench?scale=1b&amp;version=7791d8b">View results</a>
         </div>
-        <div class="bench__set bench__set--load span-4">
-          <div class="bench__head"><b>Load time</b><span>log scale</span></div>
-          <ol class="bench__rows">
-              <li class="is-lx"><span>LynxDB</span><i style="--w: 2.0%"></i><b>824 s</b></li>
-              <li><span>ClickHouse</span><i style="--w: 45.7%"></i><b>6,042 s</b></li>
-              <li><span>VictoriaLogs</span><i style="--w: 6.2%"></i><b>1,078 s</b></li>
-              <li><span>Elasticsearch</span><i style="--w: 75.6%"></i><b>22,255 s</b></li>
-              <li><span>OpenSearch</span><i style="--w: 100.0%"></i><b>64,360 s</b></li>
-          </ol>
-        </div>
-        <div class="bench__set span-4">
-          <div class="bench__head"><b>Size on disk</b><span>GB</span></div>
-          <ol class="bench__rows">
-              <li class="is-lx"><span>LynxDB</span><i style="--w: 24.1%"></i><b>92.7</b></li>
-              <li><span>ClickHouse</span><i style="--w: 50.9%"></i><b>195.8</b></li>
-              <li><span>VictoriaLogs</span><i style="--w: 31.6%"></i><b>121.4</b></li>
-              <li><span>Elasticsearch</span><i style="--w: 100.0%"></i><b>384.7</b></li>
-              <li><span>OpenSearch</span><i style="--w: 74.1%"></i><b>285.1</b></li>
-          </ol>
+        <div class="bench-chart" hidden>
+          <div class="bench-toolbar">
+            <div class="bench-metrics" role="group" aria-label="Metric">
+              <button type="button" data-metric="search" aria-pressed="true">Search time</button>
+              <button type="button" data-metric="disk" aria-pressed="false">Disk size</button>
+              <button type="button" data-metric="load" aria-pressed="false">Load time</button>
+            </div>
+            <span>Log scale · Lower is better</span>
+          </div>
+          <div class="bench-rows" role="group" aria-label="Compare engines with LynxDB"></div>
         </div>
       </div>
-      <table class="bench__q">
-        <thead><tr><th scope="col">Hot query time</th><th scope="col">LynxDB</th><th scope="col">ClickHouse</th><th scope="col">VictoriaLogs</th><th scope="col">Elasticsearch</th><th scope="col">OpenSearch</th></tr></thead>
-        <tbody>
-            <tr><th scope="row"><b>Q1</b> count by collection</th><td>0.0012 s</td><td>0.239 s</td><td>0.033 s</td><td>0.618 s</td><td>19.922 s</td></tr>
-            <tr><th scope="row"><b>Q2</b> creates and users</th><td>0.049 s</td><td>2.767 s</td><td>19.155 s</td><td>4.930 s</td><td>59.570 s</td></tr>
-            <tr><th scope="row"><b>Q3</b> creates by hour</th><td>0.062 s</td><td>2.302 s</td><td>1.521 s</td><td>14.213 s</td><td>412.161 s</td></tr>
-            <tr><th scope="row"><b>Q4</b> first posters</th><td>0.0028 s</td><td>0.757 s</td><td>5.914 s</td><td>3.443 s</td><td>6.960 s</td></tr>
-            <tr><th scope="row"><b>Q5</b> longest activity</th><td>0.063 s</td><td>0.805 s</td><td>8.053 s</td><td>3.887 s</td><td>18.367 s</td></tr>
-        </tbody>
-      </table>
+      <dl class="bench-stats" aria-label="LynxDB performance"></dl>
+      <div class="bench-notes">
+        <div class="bench-host">LynxDB on AWS m6i.8xlarge · Peers on GCP n2-standard-32</div>
+        <details>
+          <summary>Methodology</summary>
+          <p class="bench-method">SearchBench Q68–83. Total of the fastest warm run for each query.</p>
+          <p>LynxDB build 7791d8b, 27 December 2026. Query result caching was disabled. LynxDB uses indexes to skip blocks that cannot match a filter. <a href="blog/serverless-logs/#what-a-count-can-skip">How block skipping works</a></p>
+        </details>
+      </div>
     </div>
   </section>
 
@@ -527,7 +460,7 @@
             </ul>
           </div>
         </div>
-        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="#server">Server</a></li><li><a href="#engine">Engine</a></li><li><a href="#benchmark">Benchmark</a></li><li><a href="#ingest">Ingest</a></li><li><a href="blog/">Blog</a></li></ul></div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="#server">Web UI</a></li><li><a href="#benchmark">Benchmarks</a></li><li><a href="#ingest">S3 indexing</a></li><li><a href="blog/">Blog</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
         <div class="span-2 footer__col"><h3>Community</h3><ul><li><a href="https://github.com/lynxbase/lynxdb">GitHub</a></li><li><a href="https://discord.gg/RgggCFdgWK">Discord</a></li><li><a href="https://github.com/lynxbase/lynxdb/releases">Releases</a></li><li><a href="https://github.com/lynxbase/lynxdb/blob/main/CONTRIBUTING.md">Contributing</a></li><li class="footer__more"><a href="https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md">Security</a></li></ul></div>
       </div>
@@ -549,8 +482,9 @@
   </div>
 </footer>
 
+<script type="module" src="benchmarks.js"></script>
 <script type="module" src="texture.js?v=2"></script>
-<script type="module" src="site.js?v=3"></script>
+<script type="module" src="site.js?v=5"></script>
 <script type="module" src="assets/system.js"></script>
 </body>
 </html>

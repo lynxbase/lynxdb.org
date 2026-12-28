@@ -22,69 +22,25 @@ Run `lynxdb server` to ingest logs as they arrive. Keep recent data on NVMe and 
 
 [Run the server](https://docs.lynxdb.org/docs/getting-started/server-mode)
 
-## How LynxDB searches your data
+## Benchmarks
 
-A trace lookup across a million events in 20 Parquet files on S3 took 199 ms with local NVMe indexes and 335 ms without them. [Warm medians on AWS m7gd.2xlarge](https://lynxdb.org/blog/serverless-logs/#measure-the-lifetime-of-the-cache)
+LynxDB
 
-### Filter and aggregate
+**20.4×** faster than ClickHouse
 
-Find the hosts returning the most HTTP 5xx errors and separate slow requests from fast ones. Write the query as a PPL pipeline or a SQL statement.
+16 warm queries on recent logs · 1 billion OpenTelemetry events
 
-A PPL query in six steps: source=web, where status >= 500, eval slow = response\_time > 500, stats count() as errors by host and slow, sort by errors descending, head 10
+[View results](https://benchmark.lynxdb.org/systems/searchbench?scale=1b&version=7791d8b)
 
-### Extract fields at query time
+Log scale · Lower is better
 
-Read JSON, syslog, and plain text without defining a schema first. Pull a status code or host from the original line when you need it.
+LynxDB on AWS m6i.8xlarge · Peers on GCP n2-standard-32
 
-A plain-text log line and the fields LynxDB extracts from it: \_time 2026-11-17 08:00:00.105, host web-03, level ERROR, status 502, msg GET /api/v1/users completed
+Methodology
 
-### Skip irrelevant blocks
+SearchBench Q68–83. Total of the fastest warm run for each query.
 
-Token filters rule out blocks before a search reads them. On S3, optional indexes let LynxDB skip Parquet pages without changing the source files.
-
-A search for one path against 48 storage blocks: three are read, the other 45 are skipped
-
-## Measured on a billion events
-
-JSONBench loads 1 billion Bluesky events as JSON and times five queries over them. Its combined score weighs the hot runs at 60%, the cold run at 20%, the size on disk and the load time at 10% each. Lower is better.
-
-LynxDB loaded a billion Bluesky events in 824 seconds and used 92.7 GB on disk. The five JSONBench queries took 0.18 seconds in total with a warm cache.
-
-[Read the JSONBench analysis](https://lynxdb.org/blog/lynxdb-on-jsonbench/) [See the raw results](https://github.com/lynxbase/ClickBench/tree/main/json/lynxdb)
-
-AWS m6i.8xlarge. LynxDB measured on 20 November 2026 at commit ad9d7e3b; the other rows are the results published in ClickBench.
-
-**Combined score**log scale
-
-1.  LynxDB**×1.00**
-2.  ClickHouse**×19.03**
-3.  VictoriaLogs**×29.55**
-4.  Elasticsearch**×65.22**
-5.  OpenSearch**×399.68**
-
-**Load time**log scale
-
-1.  LynxDB**824 s**
-2.  ClickHouse**6,042 s**
-3.  VictoriaLogs**1,078 s**
-4.  Elasticsearch**22,255 s**
-5.  OpenSearch**64,360 s**
-
-**Size on disk**GB
-
-1.  LynxDB**92.7**
-2.  ClickHouse**195.8**
-3.  VictoriaLogs**121.4**
-4.  Elasticsearch**384.7**
-5.  OpenSearch**285.1**
-
-| Hot query time | LynxDB | ClickHouse | VictoriaLogs | Elasticsearch | OpenSearch |
-| --- | --- | --- | --- | --- | --- |
-| **Q1** count by collection | 0.0012 s | 0.239 s | 0.033 s | 0.618 s | 19.922 s |
-| **Q2** creates and users | 0.049 s | 2.767 s | 19.155 s | 4.930 s | 59.570 s |
-| **Q3** creates by hour | 0.062 s | 2.302 s | 1.521 s | 14.213 s | 412.161 s |
-| **Q4** first posters | 0.0028 s | 0.757 s | 5.914 s | 3.443 s | 6.960 s |
-| **Q5** longest activity | 0.063 s | 0.805 s | 8.053 s | 3.887 s | 18.367 s |
+LynxDB build 7791d8b, 27 December 2026. Query result caching was disabled. LynxDB uses indexes to skip blocks that cannot match a filter. [How block skipping works](https://lynxdb.org/blog/serverless-logs/#what-a-count-can-skip)
 
 ## Search a petabyte of logs in S3
 
