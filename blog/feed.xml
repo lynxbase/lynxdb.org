@@ -5,7 +5,7 @@
   <link href="https://lynxdb.org/blog/feed.xml" rel="self" type="application/atom+xml"/>
   <link href="https://lynxdb.org/blog/" rel="alternate" type="text/html"/>
   <id>https://lynxdb.org/blog/</id>
-  <icon>https://lynxdb.org/img/lynxdb-appicon-moss.svg</icon>
+  <icon>https://lynxdb.org/assets/brand/lynxdb-icon-blue.svg</icon>
   <updated>2026-12-25T00:00:00Z</updated>
   <entry>
     <title>Five S3 reads for a trace, zero on the second pass</title>

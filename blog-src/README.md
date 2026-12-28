@@ -30,7 +30,7 @@ files with no build step on the host. The built `blog/` is committed.
 
    ```yaml
    LynxDB team:
-     picture: img/lynxdb-appicon-moss.svg
+     picture: assets/brand/lynxdb-icon-blue.svg
    ```
 
 ## What the Markdown can hold

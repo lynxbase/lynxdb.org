@@ -22,7 +22,7 @@ html:root {
   --mark:brightness(0) invert(96%) sepia(6%) saturate(1154%) hue-rotate(320deg);
 }
 ::selection { color:white; background:#1f4bff; }
-img[src*="lynxdb-mark"], .print__links img { filter:var(--mark); }
+.print__links img { filter:var(--mark); }
 .nav { position:sticky; }
 .nav__logo.brand { font:670 26px/1 var(--font-display); letter-spacing:-.05em; gap:9px; }
 .nav__logo.brand img.brand__mark { height:36px; }

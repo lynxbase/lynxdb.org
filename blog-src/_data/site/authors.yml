@@ -2,7 +2,7 @@
 # picture is a path from the site root (the landing's folder), shown as a 24px circle.
 
 LynxDB team:
-  picture: img/lynxdb-appicon-moss.svg
+  picture: assets/brand/lynxdb-icon-blue.svg
   schemaType: Organization
 
 Evgenii Orlov:

@@ -8,7 +8,7 @@ const view = section.querySelector('.ingest-study');
 export const repeat = (count, fn) => Array.from({length: count}, (_, i) => fn(i)).join('');
 const logo = name => {
   const internal = name.startsWith('aws-') || name === 'parquet';
-  const src = name === 'lynx' ? 'img/lynxdb-mark-faceted-on-dark.svg'
+  const src = name === 'lynx' ? 'assets/brand/lynxdb-mark-paper.svg'
     : `${internal ? 'assets/icons/lake' : 'assets/icons'}/${name}.svg`;
   return `<img class="${name === 'filebeat' ? 'ic-mono' : ''}" src="${src}" alt="" width="24" height="24">`;
 };
