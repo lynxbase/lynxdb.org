@@ -516,15 +516,6 @@ img[data-theme-image="light"] { display: none; }
 .fig[data-animate] .fig-box { position: relative; }
 .fig-step { position: absolute; inset: -1px; border: 2px solid var(--action); border-radius: inherit;
   background: color-mix(in srgb, var(--fig-ink) 5%, transparent); opacity: 0; pointer-events: none; }
-.fig-player { display: inline-flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.fig-play { display: inline-flex; align-items: center; gap: 5px; background: none; color: var(--lx-800);
-  font: inherit; border: 0; cursor: pointer; padding: 5px 0; margin-block: -5px; }
-.fig-play::before { content: ''; width: 8px; height: 10px; background: currentColor;
-  clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.fig-play.is-playing::before { clip-path: none; height: 8px; }
-.fig-play:hover { color: var(--ink); text-decoration: underline; }
-.fig-play[hidden] { display: none; }
-
 /* Author links sit above the card title's full-card hit area. */
 a.byline__author { position: relative; z-index: 1; color: inherit; }
 a.byline__author:hover, a.byline__author:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
