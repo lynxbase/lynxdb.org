@@ -86,18 +86,11 @@
 <script>
   if (matchMedia(document.getElementById('reading-layout').media).matches) {
     document.documentElement.dataset.motion = 'off';
-  } else {
-    document.documentElement.classList.add('m-enter');
-    setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
   }
 </script>
+<link rel="stylesheet" href="texture.css">
 </head>
 <body>
-<a class="series-strip" href="blog/s3-storage/">
-  <strong>LynxDB on S3</strong>
-  <span class="series-strip__detail">Four articles on storage, indexing and query performance.</span>
-  <span class="series-strip__link">Read the series<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></span>
-</a>
 <header class="nav nav--centre">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">Skip to content</a>
@@ -105,8 +98,8 @@
     <nav class="nav__links" aria-label="Main">
       <div class="nav__item"><a class="nav__link" href="#server">Server</a></div>
       <div class="nav__item"><a class="nav__link" href="#engine">Engine</a></div>
-      <div class="nav__item"><a class="nav__link" href="#benchmark">Benchmark</a></div>
-      <div class="nav__item"><a class="nav__link" href="#ingest">Ingest</a></div>
+      <div class="nav__item"><a class="nav__link" href="#benchmark">Benchmarks</a></div>
+      <div class="nav__item"><a class="nav__link" href="#ingest">S3</a></div>
       <div class="nav__item">
         <a class="nav__link" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu">
@@ -129,8 +122,7 @@
       <div class="nav__item"><a class="nav__link" href="blog/">Blog</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="nav__link" href="https://github.com/lynxbase/lynxdb">GitHub</a>
-      <a class="btn btn--primary" href="#install">Install LynxDB</a>
+      <a class="btn btn--primary" href="#install">Install LynxDB<svg class="download" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg></a>
       <button class="theme-btn" type="button" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="theme-btn__moon" d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/><g class="theme-btn__sun"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3M3.5 3.5l.9.9M11.6 11.6l.9.9M3.5 12.5l.9-.9M11.6 4.4l.9-.9"/></g></svg><span class="theme-btn__label" aria-hidden="true"><span class="theme-btn__to-dark">Dark theme</span><span class="theme-btn__to-light">Light theme</span></span></button>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
@@ -140,14 +132,32 @@
 </header>
 
 <main id="top">
-  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text">
-      <div class="hero__c">
-        <a class="pill" href="blog/serverless-logs/#move-the-query-to-s3"><span>Query S3 without a server</span><span class="muted pill__more">See how</span></a>
-        <h1 id="hero-h"><img class="h1-mark" data-mark src="img/lynxdb-mark-faceted-on-light.svg" alt="" width="44" height="60"> S3-native search and analytics</h1>
-        <p class="hero__lead">Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#install">Install LynxDB</a></div>
+  <section class="print" aria-labelledby="hero-h">
+    <div class="print__art" aria-hidden="true"><canvas></canvas></div>
+    <div class="wrap">
+      <div class="print__copy">
+        <a class="dispatch" href="blog/s3-storage/">
+          <svg viewBox="0 0 24 18" aria-hidden="true"><path fill="#1f4bff" d="M0 16 6 2h5L5 16Z"/><path fill="#e8382c" d="M7 16 13 2h5l-6 14Z"/><path fill="#ff8f2b" d="M14 16 20 2h5l-6 14Z"/></svg>
+          LynxDB on S3 <span>Read the series</span>
+          <svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg>
+        </a>
+        <h1 id="hero-h">Search logs <span>where they live.</span></h1>
+        <p>Run SQL or PPL on local files, Parquet in S3, and Apache Iceberg tables. One open-source database, one binary.</p>
+        <div class="print__links">
+          <a class="start" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Quick start<svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></a>
+          <a href="https://github.com/lynxbase/lynxdb"><img src="assets/icons/install/github.svg" alt="" width="19" height="19">GitHub</a>
+        </div>
       </div>
+      <div class="swatches" role="group" aria-label="Gradient texture" hidden>
+        <button type="button" aria-label="Previous texture" data-step="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg></button>
+        <button type="button" aria-label="Next texture" data-step="1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg></button>
+        <label><select aria-label="Texture"></select><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></label>
+        <button type="button" class="playback" aria-label="Pause gradient"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12m6-12v12"/><path d="M6 4v12l10-6Z"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <section class="console hero--centred" aria-label="Explore LynxDB queries">
+    <div class="wrap">
       <div class="hero__window" data-ui-pause-host>
         <div class="bx" role="img" aria-label="A terminal on the JSONBench machine, an AWS m6i.8xlarge: LynxDB loads 1,000,000,000 Bluesky events from 1,000 files in 6 minutes 34 seconds, merges them in 7 minutes 10 seconds into 92.7 GB on disk, and answers the benchmark's five queries in 1 to 63 milliseconds, skipping the blocks a query cannot match">
           <div class="bx__bar"><svg class="bx__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg><span>JSONBench · AWS m6i.8xlarge<span class="bx__commit"> · commit ad9d7e3b</span></span><span class="bx__facts">bluesky · 1,000,000,000 events · 92.7 GB</span></div>
@@ -185,7 +195,7 @@
           </div>
         </div>
       </div>
-    </div></div>
+    </div>
   </section>
 
   <section class="section" id="server" aria-labelledby="server-h">
@@ -556,6 +566,7 @@
   </div>
 </footer>
 
+<script type="module" src="texture.js?v=2"></script>
 <script type="module" src="site.js?v=3"></script>
 <script type="module" src="assets/system.js"></script>
 </body>

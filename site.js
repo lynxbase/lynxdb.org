@@ -47,7 +47,6 @@
     loaded = true;
     import('./assets/motion/motion.js');
     import('./assets/layout/layout.js');
-    import('./hero-river.js');
     import('./hero.js');
     import('./webui.js');
     import('./ingest.js');

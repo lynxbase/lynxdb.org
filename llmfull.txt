@@ -8,13 +8,13 @@ The documentation is published separately at https://docs.lynxdb.org/.
 
 Source: https://lynxdb.org/
 
-[Query S3 without a server See how](https://lynxdb.org/blog/serverless-logs/#move-the-query-to-s3)
+[LynxDB on S3 Read the series](https://lynxdb.org/blog/s3-storage/)
 
-# S3-native search and analytics
+# Search logs where they live.
 
-Search logs and analyze traces with SQL or PPL. Read local files, pipe in live events, or query Parquet and Iceberg on S3 without importing the data first.
+Run SQL or PPL on local files, Parquet in S3, and Apache Iceberg tables. One open-source database, one binary.
 
-[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/) [Install LynxDB](https://lynxdb.org/#install)
+[Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/) [GitHub](https://github.com/lynxbase/lynxdb)
 
 ## Keep logs on disk or in S3
 
