@@ -86,7 +86,7 @@ Example workload: 1 PB of Parquet in one S3 bucket across six datasets. The lake
 
 ## Start with one log file
 
-Install LynxDB and query a local file without a server. For SQL, `--lake` and S3 storage, build from `main` with Go.
+Install LynxDB and run your first SQL or PPL query on a local file. No server required.
 
 [Quick start](https://docs.lynxdb.org/docs/getting-started/quickstart/)
 
@@ -134,27 +134,6 @@ go build -o lynxdb ./cmd/lynxdb/
 Clone from GitHub and build locally with Go 1.27 or later.
 
 [Installation guide](https://docs.lynxdb.org/docs/getting-started/install/) [All releases](https://github.com/lynxbase/lynxdb/releases)
-
-### [Query a log file without a server](https://docs.lynxdb.org/docs/getting-started/pipe-mode)
-
-```console
-$ lynxdb query --file app.log \
-    'stats count() by level'
-```
-
-### [Load a log file into the server](https://docs.lynxdb.org/docs/getting-started/server-mode)
-
-```console
-$ lynxdb server
-$ lynxdb ingest access.log --index web
-```
-
-### [Count events in Parquet on S3](https://lynxdb.org/blog/serverless-logs/#move-the-query-to-s3)
-
-```console
-$ lynxdb sql --lake s3://my-bucket/logs/ \
-    'SELECT count(*) FROM main'
-```
 
 ### Contact
 

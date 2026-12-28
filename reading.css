@@ -2,7 +2,7 @@
 html { scroll-behavior: auto; }
 *, *::before, *::after { animation: none !important; transition: none !important; }
 #top :is(.hero-river, .hero__window, .app.ui, .panel.eg, .bench__q,
-         .ingest-study, .get__tabs, .get__panels, .next__term),
+         .ingest-study, .get__tabs, .get__panels),
 #top #benchmark :is(.bench, .lede, .bench__note) { display: none; }
 
 #top .reading-only { display: block; }
@@ -31,12 +31,9 @@ html { scroll-behavior: auto; }
 #top #engine .card { display: flex; flex-direction: column; gap: 4px; padding: 0; }
 #engine .card h3 { font-size: 18px; }
 #top #engine .card p { font-size: 16px; }
+#top > #install { padding-block: 48px 88px; }
 #top .get .get__meta { display: flex; margin: 0; font-size: 16px; }
 #top .section .install__intro .btn { margin-top: 20px; }
-#top #install .next { gap: 0; margin-top: 20px; }
-#top .next__card { padding: 14px 0; flex-direction: row; align-items: center; justify-content: space-between; }
-#top .next__card h3 { font-size: 16px; }
-#top .next__card::after { content: "→"; }
 @media (max-width: 359px) {
   #top .hero__c .btn { padding-inline: 12px; font-size: 14px; }
 }

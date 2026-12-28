@@ -30,7 +30,7 @@ html[data-theme="dark"] {
   --lx-moss-800: #b5e280; --lx-error: #feac9b; --lx-func: #8dccf9;
   --ground-bg: #171b17; --ground-surface: #171b17; --ground-accent: #171b17; --ground-ink: #f1f3ef; --ground-muted: #aab0a8;
 }
-html[data-theme="dark"] :is(.hero__window, .ig__node, .next__term) {
+html[data-theme="dark"] :is(.hero__window, .ig__node) {
   --lx-0: #fdfefc; --lx-100: #f1f3ef; --lx-200: #e4e7e2; --lx-300: #d1d6cf; --lx-600: #616760; --lx-700: #464c46; --lx-800: #333833; --lx-950: #171b17;
   --lx-moss-800: #155e3b; --lx-error: #ab331f; --lx-func: #026a9d;
 }
@@ -60,7 +60,7 @@ html[data-theme="dark"] .theme-btn__to-light { display: inline; }
 /* the switch is one cross-fade; nothing slides */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
 /* what a reader copies is what they see: no >= or != ligatures (the font shorthand resets font-variant, so this goes on the containers) */
-:is(code, pre, kbd, .bx, .cx, .ig, .eg, .cmd, .get__meta, .ingest__formats, .next__term), :is(pre, .bx, .cx, .ig, .eg, .cmd, .ingest__formats) * { font-variant-ligatures: none !important; font-feature-settings: "liga" 0, "calt" 0 !important; }
+:is(code, pre, kbd, .bx, .cx, .ig, .eg, .cmd, .get__meta, .ingest__formats), :is(pre, .bx, .cx, .ig, .eg, .cmd, .ingest__formats) * { font-variant-ligatures: none !important; font-feature-settings: "liga" 0, "calt" 0 !important; }
 p code { font-size: .92em; padding: .08em .3em; border-radius: var(--r-sm); background: color-mix(in oklab, var(--ink) 7%, transparent); }
 ::selection { background: #d2efab; color: var(--lx-950); }
 
@@ -229,16 +229,16 @@ main > .hero--centred {
   --syntax-keyword: #b42332; --syntax-function: #6639ba; --syntax-number: #0550ae;
   --syntax-string: #0a436f; --syntax-comment: #59636e;
 }
-html[data-theme="dark"] #top, .hero__window, .next__term {
+html[data-theme="dark"] #top, .hero__window {
   --syntax-keyword: #ff7b72; --syntax-function: #d2a8ff; --syntax-number: #79c0ff;
   --syntax-string: #a5d6ff; --syntax-comment: #a0a9b3;
 }
-:is(.bx, .cx__code, .eg, .ig__list .is-on, .next__term) .t-k { color: var(--syntax-keyword); font-weight: 500; }
-:is(.bx, .cx__code, .eg, .ig__list .is-on, .next__term) .t-f { color: var(--syntax-function); }
-:is(.bx, .cx__code, .eg, .ig__list .is-on, .next__term) .t-s { color: var(--syntax-string); }
-:is(.bx, .cx__code, .eg, .ig__list .is-on, .next__term) :is(.t-n, .t-op) { color: var(--syntax-number); }
-:is(.bx, .cx__code, .eg, .ig__list .is-on, .next__term) .t-comment { color: var(--syntax-comment); }
-:is(.bx, .next__term) .t-p { color: var(--syntax-comment); }
+:is(.bx, .cx__code, .eg, .ig__list .is-on) .t-k { color: var(--syntax-keyword); font-weight: 500; }
+:is(.bx, .cx__code, .eg, .ig__list .is-on) .t-f { color: var(--syntax-function); }
+:is(.bx, .cx__code, .eg, .ig__list .is-on) .t-s { color: var(--syntax-string); }
+:is(.bx, .cx__code, .eg, .ig__list .is-on) :is(.t-n, .t-op) { color: var(--syntax-number); }
+:is(.bx, .cx__code, .eg, .ig__list .is-on) .t-comment { color: var(--syntax-comment); }
+.bx .t-p { color: var(--syntax-comment); }
 .bx .t-c { color: var(--syntax-number); font-weight: 500; }
 .bx .t-d { color: var(--dim); }
 .bx .t-ok { color: var(--lx-lime-400); }
@@ -705,6 +705,7 @@ html[data-theme="dark"] #top, .hero__window, .next__term {
 .ingest__formats:not(.mo-mq) .mo-mq__track li { font: 400 15px/1.4 var(--font-mono); color: var(--muted); }
 
 /* ---------------------------------------------------------------- install */
+#top > #install { padding-block: clamp(72px, 8vw, 128px) clamp(120px, 13vw, 210px); }
 .install {
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: clamp(24px, 3.5vw, 56px); align-items: start;
@@ -786,9 +787,6 @@ html[data-theme="dark"] .cmd i { color: #edacde; }
   .install { grid-template-columns: minmax(0, 1fr); }
   .install__intro p { max-width: 65ch; }
 }
-.next__card.card--open { gap: 20px; padding-top: 24px; border-top: 1px solid var(--lx-300); border-radius: 0; }
-.next__card h3 { font-family: var(--font-text); font-weight: 500; font-size: var(--t-card); letter-spacing: -0.01em; }
-.next__term { margin: auto 0 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--lx-1000); color: var(--lx-200); font: 400 13px/20px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .closing__links .footer__lede { line-height: 1.4; }
 .footer__profiles { display: flex; align-items: baseline; gap: var(--s-5); font-size: var(--t-small); color: var(--ink); }
 .footer__profiles a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -807,7 +805,7 @@ html[data-theme="dark"] .cmd i { color: #edacde; }
   --ly-head-gap: clamp(24px, 2.5vw, 36px);
 }
 #top > .section > .wrap, footer#contact > .wrap { height: auto; }
-#top .app.ui, #top .next { margin-top: var(--ly-head-gap); }
+#top .app.ui { margin-top: var(--ly-head-gap); }
 #top .section-head { max-width: none; }
 footer#contact { padding-top: 0; }
 #contact .wrap { grid-template-rows: auto; }
@@ -835,21 +833,15 @@ footer#contact { padding-top: 0; }
   #engine .panel { grid-area: 1 / 2 / 3; margin: 0; --p-h: 218px; padding: 14px; }
   #engine .eg__code { font-size: 12px; line-height: 19px; }
   #engine .eg__grid i { aspect-ratio: auto; height: 24px; }
-  .next > .next__card { grid-column: auto / span 4; }
   .closing__links .grid > .footer__col { grid-column: auto / span 4; }
 }
 @media (max-width: 639px) {
   #engine .panel { --p-h: 216px; padding: 16px; }
   .ingest__formats { margin-top: 0; }
   .ingest__formats.mo-mq .mo-mq__track li { font-size: 13px; }
-  .next { display: none; }
   .pill__more { display: none; }
   /* The Product links repeat the menu sheet. */
   .footer__col--product, .footer__more { display: none; }
-}
-
-@media (max-width: 1279px) {
-  .next__card { gap: 16px; }
 }
 
 /* ---------------------------------------------------------------- the console at smaller widths */
@@ -928,7 +920,6 @@ html[data-theme="dark"] :is(.cx__line.is-sel, .cx__ev.is-open) .hl { background:
 html[data-theme="dark"] .cx__item:hover, html[data-theme="dark"] .cx__item.is-press { background: rgb(241 243 239 / .04); }
 html[data-theme="dark"] .app.ui { box-shadow: 0 0 0 1px rgb(255 255 255 / .02), 0 24px 48px -32px rgb(0 0 0 / .8); }
 html[data-theme="dark"] .ig__src li.is-hot { box-shadow: inset 0 0 0 1px var(--lx-moss-500), 0 4px 14px -6px rgb(0 0 0 / .6); }
-html[data-theme="dark"] .next__term { background: #121512; box-shadow: inset 0 0 0 1px #2a2f2a; }
 html[data-theme="dark"] #engine .panel { background: var(--lx-100) !important; }
 
 /* ---------------------------------------------------------------- the benchmark: JSONBench, 1 billion events */

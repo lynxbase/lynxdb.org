@@ -85,7 +85,7 @@ img[data-mark], img[src*="lynxdb-mark"], .print__links img { filter:var(--mark);
 #top .console .bx__dots circle:last-child { fill:var(--blue); }
 #top .cx { --cx-sel:#dce3ff; }
 html[data-theme="dark"] #top .cx { --cx-sel:#242431; }
-html[data-theme="dark"] :is(.cx__menu,.cx__picker,.cx__pop,.cx__tip,.cmd,.next__term) { background:#151624; }
+html[data-theme="dark"] :is(.cx__menu,.cx__picker,.cx__pop,.cx__tip,.cmd) { background:#151624; }
 html[data-theme="dark"] .cx__seg button[aria-pressed=true] { background:#343642; }
 #top .section h2 { font-weight:560; letter-spacing:-.04em; }
 #top .section h3 { letter-spacing:-.025em; }

@@ -457,7 +457,7 @@
       <div class="install">
         <div class="install__intro stack-4">
           <h2 id="install-h">Start with one log file</h2>
-          <p>Install LynxDB and query a local file without a server. For SQL, <code>--lake</code> and S3 storage, build from <code>main</code> with Go.</p>
+          <p>Install LynxDB and run your first SQL or PPL query on a local file. No server required.</p>
           <a class="btn btn--primary" href="https://docs.lynxdb.org/docs/getting-started/quickstart/">Quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
         </div>
         <div class="get">
@@ -507,23 +507,6 @@
           </div>
           <span class="sr-only" role="status" data-copy-status></span>
         </div>
-      </div>
-      <div class="grid next">
-        <a class="card card--open next__card span-4" href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">
-          <h3>Query a log file without a server</h3>
-          <pre class="next__term"><span class="t-p">$</span> lynxdb query --file app.log \
-    '<span class="t-k">stats</span> <span class="t-f">count</span>() <span class="t-k">by</span> level'</pre>
-        </a>
-        <a class="card card--open next__card span-4" href="https://docs.lynxdb.org/docs/getting-started/server-mode">
-          <h3>Load a log file into the server</h3>
-          <pre class="next__term"><span class="t-p">$</span> lynxdb server
-<span class="t-p">$</span> lynxdb ingest access.log --index web</pre>
-        </a>
-        <a class="card card--open next__card span-4" href="blog/serverless-logs/#move-the-query-to-s3">
-          <h3>Count events in Parquet on S3</h3>
-          <pre class="next__term"><span class="t-p">$</span> lynxdb sql --lake s3://my-bucket/logs/ \
-    '<span class="t-k">SELECT</span> <span class="t-f">count</span>(*) <span class="t-k">FROM</span> main'</pre>
-        </a>
       </div>
     </div>
   </section>
