@@ -61,8 +61,7 @@ export const others = (posts, url) => posts.filter(p => p.url !== url).slice(0, 
 
 export const postsBy = (posts, name) => posts.filter(post => post.data.authors?.includes(name));
 
-export function blogSchema(site, page, title, description, image, authors = [], tags = []) {
-  const url = `${site.url}/blog${page.url}`;
+export function blogSchema(site, page, title, description, image, authors = [], tags = [], url) {
   const publisher = { '@id': `${site.url}/#organization` };
   const schema = {
     '@context': 'https://schema.org',
@@ -70,7 +69,14 @@ export function blogSchema(site, page, title, description, image, authors = [], 
     inLanguage: 'en',
     publisher,
   };
-  if (page.url === '/') {
+  if (!url.startsWith(site.url + '/blog/')) {
+    Object.assign(schema, {
+      '@type': 'WebPage',
+      name: title,
+      description,
+      isPartOf: { '@id': `${site.url}/#website` },
+    });
+  } else if (page.url === '/') {
     Object.assign(schema, {
       '@type': 'Blog',
       '@id': `${url}#blog`,

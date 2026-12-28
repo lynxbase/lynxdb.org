@@ -1,0 +1,94 @@
+---
+layout: base
+title: Brand kit
+description: Download the LynxDB logo, standalone mark, app icons and favicons. Find the site colors and typefaces.
+brandKit: true
+permalink: ../brand/index.html
+---
+{%- set files = '/assets/brand/' %}
+{%- set download %}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>{% endset %}
+{% macro formats(file, name) -%}
+  <a download href="{{ files }}{{ file }}.svg" aria-label="Download {{ name }} SVG">SVG {{ download | safe }}</a>
+  <a download href="{{ files }}{{ file }}.png" aria-label="Download {{ name }} PNG">PNG {{ download | safe }}</a>
+{%- endmacro %}
+{% macro artwork(type, title, variants) -%}
+<section class="artwork artwork--{{ type }}" aria-label="{{ title }}">
+  <h2>{{ title }}</h2>
+  {%- for color, bg in variants %}
+    {%- set file = 'lynxdb-' + type + '-' + color %}
+    <input type="radio" name="{{ type }}" aria-label="{{ title }} in {{ color }}" title="{{ color | capitalize }}"
+           style="--swatch:var(--{{ color }})"{% if loop.first %} checked{% endif %}>
+    <div class="variant">
+      <div class="proof" style="background:var(--{{ bg }})">
+        <img src="{{ files }}{{ file }}.svg" alt="">
+      </div>
+      <p class="formats"><span>{{ color | capitalize }}</span> {{ formats(file, color + ' ' + type) }}</p>
+    </div>
+  {%- endfor %}
+</section>
+{%- endmacro %}
+<div class="kit wrap">
+  <header>
+    <div>
+      <h1>Brand kit</h1>
+      <p>Use the full logo when space allows. The lynx works on its own at smaller sizes.</p>
+    </div>
+    <a class="btn btn--primary" download href="{{ files }}lynxdb-brand.zip">Download kit <span>ZIP</span> {{ download | safe }}</a>
+  </header>
+
+  <div class="proofs">
+    {{ artwork('logo', 'Logo', {paper: 'surface', night: 'paper', white: 'blue', blue: 'white'}) }}
+    {{ artwork('mark', 'Mark', {white: 'blue', night: 'paper', paper: 'surface', blue: 'white'}) }}
+  </div>
+  <p class="note">SVGs include outlined lettering. The logo and mark have transparent backgrounds in both formats.</p>
+
+  <div class="icons">
+    <section>
+      <h2>App icons</h2>
+      {%- for color in ['night', 'paper', 'blue'] %}
+        {%- set file = 'lynxdb-icon-' + color %}
+        <p class="formats">
+          <img width="52" height="52" src="{{ files }}{{ file }}.svg" alt="">
+          <span>{{ color | capitalize }}</span> {{ formats(file, color + ' app icon') }}
+        </p>
+      {%- endfor %}
+    </section>
+    <section>
+      <h2>Browser icons</h2>
+      {%- for color, label in {dark: 'White on black', light: 'Black on white', white: 'Transparent'} %}
+        {%- set icon = files + 'lynxdb-favicon-' + color + '.svg' %}
+        <p class="formats">
+          <img width="32" height="32" src="{{ icon }}" alt="">
+          <img width="16" height="16" src="{{ icon }}" alt="">
+          <span>{{ label }}</span>
+          <a download href="{{ icon }}" aria-label="Download {{ label }} favicon SVG">SVG {{ download | safe }}</a>
+        </p>
+      {%- endfor %}
+    </section>
+  </div>
+  <p class="note">For browsers and home screens, download the <a href="/favicon.ico" download>ICO file</a> (16, 32 and 48 px) or the <a href="{{ files }}apple-touch-icon.png" download>Apple touch icon</a> (180 px).</p>
+
+  <section class="palette">
+    <h2>Colors</h2>
+    <div class="chips">
+      {%- for name, hex in {Night: '#07080F', Paper: '#FFF0DC', Blue: '#1F4BFF', Red: '#E8382C', Orange: '#FF8F2B'} %}
+        <div>
+          <div class="sample" style="background:{{ hex }}"></div>
+          <p>{{ name }} <code>{{ hex }}</code>
+            <button type="button" data-color="{{ hex }}" aria-label="Copy {{ name }} hex code">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12 4V3H3v9h1"/></svg>
+            </button>
+          </p>
+        </div>
+      {%- endfor %}
+    </div>
+    <p class="note"><a download href="{{ files }}lynxdb.css">Download CSS variables</a></p>
+  </section>
+  <section class="typefaces">
+    <h2>Typography</h2>
+    <p>Instrument Sans <span>Headings</span></p>
+    <p>Geist <span>Body text</span></p>
+    <p>JetBrains Mono <span>Code and data</span></p>
+  </section>
+  <p class="note">Keep the original proportions and leave clear space around the logo. See <a href="/trademark/">Trademark use</a> for permissions.</p>
+</div>

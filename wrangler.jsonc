@@ -9,7 +9,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     // the script runs for the pages with a Markdown copy; the rest are served from the assets without it
-    "run_worker_first": ["/", "/blog", "/blog/*", "/privacy", "/privacy/", "/cookies", "/cookies/",
+    "run_worker_first": ["/", "/blog", "/blog/*", "/brand", "/brand/", "/privacy", "/privacy/", "/cookies", "/cookies/",
       "/code-of-conduct", "/code-of-conduct/", "/trademark", "/trademark/"],
     // an address with no file gets 404.html with status 404, never the home page
     "not_found_handling": "404-page",
