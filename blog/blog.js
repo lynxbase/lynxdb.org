@@ -71,6 +71,10 @@ document.querySelectorAll('figure.code').forEach(fig => {
   });
 });
 
+document.querySelectorAll('[data-color]').forEach(btn => {
+  btn.addEventListener('click', () => copy(btn, btn.dataset.color, btn.dataset.color + ' copied'));
+});
+
 document.querySelectorAll('[data-copy]').forEach(btn => {
   btn.addEventListener('click', () => copy(btn, btn.closest('.cmd').querySelector('code').textContent, 'Command copied'));
 });

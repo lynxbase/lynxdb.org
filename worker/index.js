@@ -1,6 +1,6 @@
 /*
   The Worker in front of lynxdb.org's static assets. It runs only for the pages that have a Markdown
-  copy, the home page, policies and blog (run_worker_first in wrangler.jsonc); every other address is
+  copy, the home page, site pages and blog (run_worker_first in wrangler.jsonc); every other address is
   served from the assets without it.
 
   A page asked for by an AI agent (agents.js) is answered with its Markdown copy at the same address:
@@ -16,8 +16,8 @@ const SITE = 'https://lynxdb.org';
 // the page an address shows and its Markdown copy; null for files and for pages without a copy
 export function pageOf(pathname) {
   pathname = pathname.replace(/^\/blog\/%40/, '/blog/@');
-  const policy = pathname.match(/^\/(privacy|cookies|code-of-conduct|trademark)\/?$/);
-  if (policy) return { page: '/' + policy[1] + '/', markdown: '/' + policy[1] + '.md' };
+  const sitePage = pathname.match(/^\/(brand|privacy|cookies|code-of-conduct|trademark)\/?$/);
+  if (sitePage) return { page: '/' + sitePage[1] + '/', markdown: '/' + sitePage[1] + '.md' };
   if (pathname === '/') return { page: '/', markdown: '/index.md' };
   if (pathname === '/blog' || pathname === '/blog/') return { page: '/blog/', markdown: '/blog.md' };
   if (pathname.endsWith('.md')) return null;

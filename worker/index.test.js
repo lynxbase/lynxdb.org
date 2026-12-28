@@ -142,8 +142,8 @@ test('files, pages without a copy and other methods pass through untouched', asy
   assert.equal(post.headers.get('content-type'), 'text/html');
 });
 
-test('every policy has a canonical page and Markdown copy', () => {
-  for (const slug of ['privacy', 'cookies', 'code-of-conduct', 'trademark']) {
+test('every standalone page has a canonical page and Markdown copy', () => {
+  for (const slug of ['brand', 'privacy', 'cookies', 'code-of-conduct', 'trademark']) {
     const path = '/' + slug;
     for (const suffix of ['', '/']) assert.deepEqual(pageOf(path + suffix), { page: path + '/', markdown: path + '.md' });
     assert.equal(pageOf(path + '.md'), null);

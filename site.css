@@ -760,8 +760,9 @@ footer#contact { padding-top: 0; }
   .ingest__formats { margin-top: 0; }
   .ingest__formats.mo-mq .mo-mq__track li { font-size: 13px; }
   .pill__more { display: none; }
-  /* The Product links repeat the menu sheet. */
-  .footer__col--product, .footer__more { display: none; }
+  .footer__more { display: none; }
+  .closing__links .grid > .footer__col--product { grid-column: 1 / -1; }
+  .footer .footer__col--product ul { display: flex; flex-wrap: wrap; gap: 0 20px; }
 }
 
 /* ---------------------------------------------------------------- the console at smaller widths */

@@ -1,4 +1,5 @@
-{%- if policy %}
+{%- set sitePage = policy or brandKit -%}
+{%- if sitePage %}
 {%- set toSite = '../' -%}
 {%- set toBlog = '../blog/' -%}
 {%- set pageUrl = site.url + '/' + page.fileSlug + '/' -%}
@@ -12,7 +13,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{{ title | escape }}{% if policy %} · LynxDB{% elif page.url != '/' %} · LynxDB blog{% endif %}</title>
+<title>{{ title | escape }}{% if sitePage %} · LynxDB{% elif page.url != '/' %} · LynxDB blog{% endif %}</title>
 <meta name="description" content="{{ (description or excerpt or site.description) | escape }}">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="{{ pageUrl }}">
@@ -31,7 +32,7 @@
 <meta property="article:tag" content="{{ tag | escape }}">
 {%- endfor %}
 {%- endif %}
-<script type="application/ld+json">{{ site | blogSchema(page, title, description or excerpt, image, authors, tags) | safe }}</script>
+<script type="application/ld+json">{{ site | blogSchema(page, title, description or excerpt, image, authors, tags, pageUrl) | safe }}</script>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/assets/brand/lynxdb-favicon-dark.svg" sizes="any" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
@@ -46,6 +47,7 @@
 <link rel="stylesheet" href="{{ toSite }}dark.css">
 <link rel="stylesheet" href="{{ toBlog }}blog.css">
 {% if policy %}<link rel="stylesheet" href="{{ toSite }}policies.css">{% endif %}
+{% if brandKit %}<link rel="stylesheet" href="/brand.css">{% endif %}
 </head>
 <body class="blog-page">
 {% include "nav.njk" %}
