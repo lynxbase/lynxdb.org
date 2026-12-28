@@ -1,12 +1,9 @@
 const art = document.querySelector('.print__art');
 const hero = art.parentElement;
 const canvas = art.querySelector('canvas');
-const controls = document.querySelector('.swatches');
-const select = controls.querySelector('select');
-const playback = controls.querySelector('.playback');
+const playback = hero.querySelector('.playback');
 const reading = matchMedia(document.getElementById('reading-layout').media);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const textures = ['Clean', 'Grain', 'Dither', 'Halftone', 'Smoke', 'Ribbed Glass', 'Silk', 'Pixel', 'Liquid Metal', 'Thread'];
 
 const vertex = `#version 300 es
 void main() {
@@ -19,7 +16,6 @@ precision highp float;
 uniform vec2 size, cursor;
 uniform float time, scale, influence, heroHeight;
 uniform bool small;
-uniform int textureID;
 out vec4 color;
 
 const vec3 paper = vec3(255,240,220)/255.;
@@ -27,31 +23,12 @@ const vec3 ink = vec3(7,8,15)/255.;
 const vec3 blue = vec3(31,75,255)/255.;
 const vec3 red = vec3(232,56,44)/255.;
 const vec3 orange = vec3(255,143,43)/255.;
-vec3 ground;
 
 float hash(vec2 p) {
   vec3 v = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   v += dot(v,v.yzx+33.33);
   return fract((v.x+v.y)*v.z);
 }
-float noise(vec2 p) {
-  vec2 f = fract(p);
-  f = f*f*(3.-2.*f);
-  vec2 i = floor(p);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
-             mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
-}
-float vapor(vec2 p) {
-  float sum = 0.;
-  float amp = .5;
-  for (int i=0;i<5;i++) {
-    sum += amp*noise(p);
-    p = mat2(1.63,1.18,-1.18,1.63)*p+5.2;
-    amp *= .52;
-  }
-  return sum;
-}
-
 // Signed distance across a current that narrows at its turning point.
 float field(vec2 p) {
   float x = p.x;
@@ -77,77 +54,20 @@ vec3 ramp(float d) {
 float maskAt(float d) {
   return smoothstep(-1.25,-.46,d)*(1.-smoothstep(.64,1.5,d));
 }
-vec3 silk(float d, float f) {
-  vec3 c = mix(blue,paper,smoothstep(-.32,-.14,d));
-  c = mix(c,orange,smoothstep(-.06,.17,d));
-  c = mix(c,red,smoothstep(.24,.57,d));
-  return mix(ground,c,maskAt(d))*(1.-.33*f*f*maskAt(d));
-}
 
 void main() {
   vec2 px = vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)/scale;
   // Extra pixels below the hero continue the field at the same scale.
   vec2 res = vec2(size.x/scale,heroHeight);
   vec2 p = px/res;
-  ground = ink;
   float edge = small ? smoothstep(0.,.24,p.y) : smoothstep(.25,.55,p.x-.33*pow(max(0.,1.-p.y),1.25));
-  if (edge < .001) { color = vec4(ground,1.); return; }
-  float d = field(p);
-  float amount = maskAt(d);
-  vec3 c = mix(ground,ramp(d),amount);
-  if (textureID==9) {
-    // The tight blue and red threads fan out into unprinted paper.
-    float strand = d*max(12.,res.y*.065) + (small ? .22 : 1.)*(.85*sin(20.*p.x+time+d*3.) + .3*sin(36.*p.x-time+d));
-    float aa = max(fwidth(strand)*.55,.006);
-    float dist = abs(fract(strand)-.5);
-    float weight = .37*exp(-1.36*d*d)+.046;
-    weight *= 1.-smoothstep(1.35,2.1,abs(d));
-    float line = 1.-smoothstep(weight-aa,weight+aa,dist);
-    line = mix(line,weight*2.,smoothstep(.36,.6,aa));
-    c = mix(ground,ramp(d),line*(1.-smoothstep(1.17,2.02,abs(d))));
-  } else if (textureID==1) {
-    float grain = hash(floor(px));
-    float v = d+(grain-.5)*.49;
-    c = mix(ground,ramp(v)+(grain-.5)*.28,maskAt(v));
-  } else if (textureID==2) {
-    vec2 cell = floor(px/4.);
-    vec2 b = mod(cell,2.);
-    float threshold = (2.*abs(b.x-b.y)+b.y)*.25 + .24*hash(floor(cell/2.));
-    float v = field((cell+.5)*4./res);
-    c = maskAt(v)>threshold ? ramp(floor(v*3.+threshold)/3.) : ground;
-  } else if (textureID==3) {
-    mat2 rotation=mat2(.866,.5,-.5,.866);
-    vec2 cell=rotation*px/8.;
-    float v=field((transpose(rotation)*(floor(cell)+.5)*8.)/res);
-    float r=length(fract(cell)-.5);
-    float radius=.7*maskAt(v);
-    c=mix(ground,ramp(v),1.-smoothstep(radius-.055,radius+.055,r));
-  } else if (textureID==4) {
-    vec2 uv=p*vec2(8.,4.)-vec2(time*.31,0.);
-    float f=vapor(uv+vapor(uv*1.25+time*.21)*2.8);
-    c=silk(d+1.55*(f-.5),f);
-  } else if (textureID==5) {
-    float lens=fract(px.x/32.);
-    float v=field(p+vec2((lens-.5)*.016,0.))+.38*(lens-.5);
-    c=mix(ground,ramp(v),maskAt(v));
-    c*=1.-.16*pow(lens,5.);
-    c=mix(c,paper,.2*pow(1.-lens,18.));
-  } else if (textureID==6) {
-    float fold=sin(d*5.+sin(12.*p.x+time)*2.+time*.5);
-    float v=d+.19*fold;
-    c=silk(v,fold);
-    c=mix(c,vec3(1.),.14*pow(abs(fold),12.)*maskAt(d));
-  } else if (textureID==7) {
-    float v=field((floor(px/15.)+.5)*15./res);
-    c=mix(ground,ramp(v),maskAt(v));
-  } else if (textureID==8) {
-    float v=d+.55*sin(d*3.+sin(12.*p.x+time)*3.+time*.42)+.22*cos(22.*p.x-d*4.-time);
-    c=silk(v*1.25,sin(v*6.));
-    c=mix(c,ink,.64*smoothstep(.28,.65,abs(v))*maskAt(d));
-  } else {
-    c=silk(d,0.);
-  }
-  color=vec4(mix(ground,c,edge),1.);
+  if (edge < .001) { color = vec4(ink,1.); return; }
+  vec2 cell = floor(px/4.);
+  vec2 b = mod(cell,2.);
+  float threshold = (2.*abs(b.x-b.y)+b.y)*.25 + .24*hash(floor(cell/2.));
+  float v = field((cell+.5)*4./res);
+  vec3 c = maskAt(v)>threshold ? ramp(floor(v*3.+threshold)/3.) : ink;
+  color=vec4(mix(ink,c,edge),1.);
 }`;
 
 function makeRenderer(gl) {
@@ -164,8 +84,8 @@ function makeRenderer(gl) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniform = key => gl.getUniformLocation(program, key);
-  const locations = Object.fromEntries(['size','scale','time','cursor','influence','textureID','small','heroHeight'].map(key => [key, uniform(key)]));
-  return (time, pointer, mode) => {
+  const locations = Object.fromEntries(['size','scale','time','cursor','influence','small','heroHeight'].map(key => [key, uniform(key)]));
+  return (time, pointer) => {
     const ratio = Math.min(devicePixelRatio, 2, 3200 / art.clientWidth);
     const w = Math.round(art.clientWidth * ratio);
     const h = Math.round(art.clientHeight * ratio);
@@ -180,7 +100,6 @@ function makeRenderer(gl) {
     gl.uniform1f(locations.time, time);
     gl.uniform2f(locations.cursor, pointer.x, pointer.y);
     gl.uniform1f(locations.influence, pointer.strength);
-    gl.uniform1i(locations.textureID, mode);
     gl.uniform1i(locations.small, reading.matches);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -191,12 +110,6 @@ function mount(gl) {
   const pointer = { x: .8, y: .5, strength: 0 };
   const target = { ...pointer };
   let elapsed = 0, frame = 0, previous = 0, visible = false, paused = false;
-  textures.forEach(name => select.add(new Option(name, name)));
-  const update = () => {
-    const params = new URLSearchParams(location.search);
-    select.value = textures.find(name => name.toLowerCase() === params.get('texture')) || 'Dither';
-    refresh();
-  };
   function animate(now) {
     frame = 0;
     const running = visible && !document.hidden && !reading.matches && !reduced.matches && !paused;
@@ -207,11 +120,10 @@ function mount(gl) {
       for (const key of Object.keys(pointer)) pointer[key] += (target[key]-pointer[key])*(1-Math.exp(-dt*7));
       frame = requestAnimationFrame(animate);
     }
-    render(reading.matches || reduced.matches ? 0 : elapsed, pointer, select.selectedIndex);
+    render(reading.matches || reduced.matches ? 0 : elapsed, pointer);
   }
   function refresh() {
-    controls.hidden = reading.matches;
-    playback.hidden = reduced.matches;
+    playback.hidden = reading.matches || reduced.matches;
     playback.setAttribute('aria-label', paused ? 'Play gradient' : 'Pause gradient');
     if (!frame) frame = requestAnimationFrame(animate);
   }
@@ -223,45 +135,13 @@ function mount(gl) {
   });
   hero.addEventListener('pointerleave', () => { target.strength = 0; });
   playback.onclick = () => { paused = !paused; refresh(); };
-  select.onchange = () => {
-    const url = new URL(location.href);
-    url.searchParams.set('texture',select.value.toLowerCase());
-    history.replaceState(null,'',url);
-    refresh();
-  };
-  for (const button of controls.querySelectorAll('[data-step]')) {
-    button.onclick = () => {
-      select.selectedIndex = (select.selectedIndex + Number(button.dataset.step) + textures.length) % textures.length;
-      select.onchange();
-    };
-  }
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; refresh(); }).observe(art);
   new ResizeObserver(refresh).observe(art);
   for (const media of [reading, reduced]) media.addEventListener('change', refresh);
   document.addEventListener('visibilitychange', refresh);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(frame); frame = 0; });
   canvas.addEventListener('webglcontextrestored', () => { render = makeRenderer(gl); refresh(); });
-  update();
-}
-
-if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'wave-toggle';
-  toggle.textContent = 'Extend wave';
-  function extend(enabled) {
-    hero.classList.toggle('wave-extended', enabled);
-    toggle.setAttribute('aria-pressed', String(enabled));
-  }
-  extend(new URLSearchParams(location.search).get('wave') !== 'clip');
-  toggle.onclick = () => {
-    const enabled = !hero.classList.contains('wave-extended');
-    extend(enabled);
-    const url = new URL(location.href);
-    url.searchParams.set('wave', enabled ? 'extend' : 'clip');
-    history.replaceState(null, '', url);
-  };
-  controls.append(toggle);
+  refresh();
 }
 
 const gl = canvas.getContext('webgl2', { alpha:false, antialias:false });
