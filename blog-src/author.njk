@@ -12,14 +12,8 @@
       {% if author.email %}<p><a class="author-email" href="mailto:{{ author.email }}">{{ author.email }}</a></p>{% endif %}
     </div>
   </header>
-  {%- for post in articles %}
-  <article class="author-article">
-    <div>
-      <p class="post-meta"><time datetime="{{ post.date | isoDate }}">{{ post.date | readableDate }}</time><span class="post-meta__sep" aria-hidden="true"></span>{{ post.data.readingTime }}</p>
-      <h2><a href="{{ toBlog }}{{ post.page.fileSlug }}/">{{ post.data.title }}</a></h2>
-      <p>{{ post.data.excerpt }}</p>
-    </div>
-    {% if post.data.thumb %}<img src="{{ toBlog }}{{ post.page.fileSlug }}/{{ post.data.thumb }}" loading="lazy" width="1200" height="630" alt="">{% endif %}
-  </article>
-  {%- endfor %}
+  <div class="spectrum" aria-hidden="true"></div>
+  <div class="card-grid">
+    {%- for post in articles %}{% include "card.njk" %}{% endfor %}
+  </div>
 </div>

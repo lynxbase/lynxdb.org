@@ -17,7 +17,7 @@ const fragment = `#version 300 es
 precision highp float;
 uniform vec2 size, cursor;
 uniform float time, scale, influence;
-uniform bool dark, small;
+uniform bool small;
 uniform int textureID;
 out vec4 color;
 
@@ -69,7 +69,7 @@ float field(vec2 p) {
 }
 
 vec3 ramp(float d) {
-  vec3 c = mix(blue, dark ? paper : ink,smoothstep(-.32,-.04,d));
+  vec3 c = mix(blue, paper,smoothstep(-.32,-.04,d));
   c = mix(c,red,smoothstep(.02,.31,d));
   return mix(c,orange,smoothstep(.35,.76,d));
 }
@@ -87,7 +87,7 @@ void main() {
   vec2 px = vec2(gl_FragCoord.x,size.y-gl_FragCoord.y)/scale;
   vec2 res = size/scale;
   vec2 p = px/res;
-  ground = dark ? ink : paper;
+  ground = ink;
   float edge = small ? smoothstep(0.,.24,p.y) : smoothstep(.25,.55,p.x-.33*pow(1.-p.y,1.25));
   if (edge < .001) { color = vec4(ground,1.); return; }
   float d = field(p);
@@ -162,7 +162,7 @@ function makeRenderer(gl) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const uniform = key => gl.getUniformLocation(program, key);
-  const locations = Object.fromEntries(['size','scale','time','cursor','influence','textureID','dark','small'].map(key => [key, uniform(key)]));
+  const locations = Object.fromEntries(['size','scale','time','cursor','influence','textureID','small'].map(key => [key, uniform(key)]));
   return (time, pointer, mode) => {
     const ratio = Math.min(devicePixelRatio, 2, 3200 / art.clientWidth);
     const w = Math.round(art.clientWidth * ratio);
@@ -178,7 +178,6 @@ function makeRenderer(gl) {
     gl.uniform2f(locations.cursor, pointer.x, pointer.y);
     gl.uniform1f(locations.influence, pointer.strength);
     gl.uniform1i(locations.textureID, mode);
-    gl.uniform1i(locations.dark, document.documentElement.dataset.theme === 'dark');
     gl.uniform1i(locations.small, reading.matches);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
@@ -235,7 +234,6 @@ function mount(gl) {
   }
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; refresh(); }).observe(art);
   new ResizeObserver(refresh).observe(art);
-  new MutationObserver(refresh).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
   for (const media of [reading, reduced]) media.addEventListener('change', refresh);
   document.addEventListener('visibilitychange', refresh);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(frame); frame = 0; });

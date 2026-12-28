@@ -14,6 +14,7 @@ layout: base
   {%- if excerpt %}
   <p class="post__lead">{{ excerpt }}</p>
   {%- endif %}
+  <div class="spectrum" aria-hidden="true"></div>
   {%- if seriesPart %}
   <nav class="series" aria-label="LynxDB on S3">
     <strong>LynxDB on S3</strong>
@@ -42,7 +43,8 @@ layout: base
   <div class="wrap">
     <div class="more__head"><h2 id="more-h">More posts</h2><a class="link" href="{{ toBlog }}">All posts</a></div>
     <div class="card-grid">
-      {%- for post in more %}{% set lead = false %}{% include "card.njk" %}{% endfor %}
+      {%- set related = true %}
+      {%- for post in more %}{% include "card.njk" %}{% endfor %}
     </div>
   </div>
 </aside>

@@ -1,5 +1,5 @@
 // Template filters. Every link a page writes is relative, so the built site works from any host
-// path and the pages reach the landing's files (site.css, theme.js, fonts, img) one level up.
+// path and the pages reach the landing's files (site.css, consent.js, fonts, img) one level up.
 
 const depth = url => url.split('/').filter(Boolean).length;
 

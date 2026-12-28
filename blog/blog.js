@@ -1,6 +1,5 @@
 // The blog pages' script: the phone menu (the landing's, as the kit's system.js opens it), the copy
-// buttons, scroll handles on wide tables, and the contents rail marking the section in view. The
-// landing's theme.js runs the theme switch.
+// buttons, scroll handles on wide tables, and the contents rail marking the section in view.
 
 const status = document.querySelector('[data-copy-status]');
 const say = text => { if (status) status.textContent = text; };

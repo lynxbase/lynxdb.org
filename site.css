@@ -16,20 +16,7 @@
 :root { --ground-bg: #fdfefc; --ground-surface: #fdfefc; --ground-accent: #fdfefc; --ground-ink: #171b17; --ground-muted: #616760; }
 code, pre, kbd { font-family: var(--font-mono); }
 
-/* ---------------------------------------------------------------- the dark theme (theme.js)
-   composed from the brand's dark marketing ground (design-system/README.md, tokens.css [data-theme="dark"]):
-   stone-1000 page, stone-950 cards with a stone-800 hairline, stone-50 to stone-300 text, lime-400 as
-   the one fill with a dark label, moss-300 for moss as text. The ramp the components read turns over;
-   the terminals keep theirs (always dark), and the few colours written by hand get their dark pair */
-html { color-scheme: light; }
-html[data-theme="dark"] {
-  color-scheme: dark;
-  --p-bg: #0f1210; --p-surface: #171b17; --p-ink: #f1f3ef; --p-muted: #aab0a8;
-  --p-accent: var(--lx-lime-400); --p-accent-ink: #0f1210; --p-action: var(--lx-lime-400); --p-action-ink: #0f1210;
-  --lx-0: #171b17; --lx-100: #0f1210; --lx-200: #262b27; --lx-300: #333833; --lx-600: #aab0a8; --lx-700: #d1d6cf; --lx-800: #e4e7e2; --lx-950: #f1f3ef;
-  --lx-moss-800: #b5e280; --lx-error: #feac9b; --lx-func: #8dccf9;
-  --ground-bg: #171b17; --ground-surface: #171b17; --ground-accent: #171b17; --ground-ink: #f1f3ef; --ground-muted: #aab0a8;
-}
+html:root { --lx-error:#feac9b; --lx-func:#8dccf9; }
 html[data-theme="dark"] :is(.hero__window, .ig__node) {
   --lx-0: #fdfefc; --lx-100: #f1f3ef; --lx-200: #e4e7e2; --lx-300: #d1d6cf; --lx-600: #616760; --lx-700: #464c46; --lx-800: #333833; --lx-950: #171b17;
   --lx-moss-800: #155e3b; --lx-error: #ab331f; --lx-func: #026a9d;
@@ -37,32 +24,13 @@ html[data-theme="dark"] :is(.hero__window, .ig__node) {
 /* one-colour marks (Splunk's word, the line glyphs) in the ground's ink */
 html[data-theme="dark"] img.ic-mono { filter: invert(.92) hue-rotate(180deg); }
 
-/* the theme switch: a round 36px button in the bar, a moon on the light page, a sun on the dark one */
-.theme-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%;
-             background: transparent; color: var(--ink); cursor: pointer; transition: background-color var(--m-in, 150ms) var(--ease), border-color var(--m-in, 150ms) var(--ease); }
-.theme-btn:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
-.theme-btn:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
-.theme-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.theme-btn__sun, html[data-theme="dark"] .theme-btn__moon { display: none; }
-html[data-theme="dark"] .theme-btn__sun { display: inline; }
-.theme-btn__label, .theme-btn__to-light, html[data-theme="dark"] .theme-btn__to-dark { display: none; }
-html[data-theme="dark"] .theme-btn__to-light { display: inline; }
-/* six links leave the centred bar little slack between 1024 and 1199: the links take the middle track */
 @media (min-width: 1024px) and (max-width: 1199px) {
   .nav--centre .nav__bar { grid-template-columns: auto minmax(0, 1fr) auto; }
   .nav--centre .nav__links { justify-self: center; }
 }
-/* a tablet's bar has the room: the switch stays beside the Install button */
-@media (min-width: 640px) and (max-width: 1023px) { .nav:not(.is-open) .nav__actions > .theme-btn { display: inline-grid; } }
-/* in the menu sheet the switch says what it does */
-.nav.is-open .theme-btn { width: auto; height: 44px; gap: 10px; padding: 0 18px 0 16px; border-radius: 999px; grid-auto-flow: column; justify-self: start; }
-.nav.is-open .theme-btn__label { display: inline; font: 500 15px/1 var(--font-text); }
-/* the switch is one cross-fade; nothing slides */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
 /* what a reader copies is what they see: no >= or != ligatures (the font shorthand resets font-variant, so this goes on the containers) */
 :is(code, pre, kbd, .bx, .cx, .ig, .cmd, .get__meta, .ingest__formats), :is(pre, .bx, .cx, .ig, .cmd, .ingest__formats) * { font-variant-ligatures: none !important; font-feature-settings: "liga" 0, "calt" 0 !important; }
 p code { font-size: .92em; padding: .08em .3em; border-radius: var(--r-sm); background: color-mix(in oklab, var(--ink) 7%, transparent); }
-::selection { background: #d2efab; color: var(--lx-950); }
 
 /* the logo lockup: the mark 1.5 times the wordmark, 0.36em to its left */
 .nav__logo.brand { gap: .36em; font-weight: 600; letter-spacing: -0.035em; font-size: 20px; }
@@ -86,7 +54,6 @@ html[data-buttons] { --r-btn: 999px; --btn-h: 40px; }
 .hero--centred .hero__lead, #server .lede, .get__note { color: var(--lx-700); }
 #server .lede { font-size: var(--t-lead); line-height: 1.5; }
 .hero--centred .hero__lead { text-wrap: balance; }
-/* The console keeps its own dark surfaces in both site themes. */
 main > .hero--centred {
   height: auto; min-height: 0;
   --hgap: clamp(24px, 3vw, 40px); --hpadb: clamp(28px, 3.5vw, 52px);
@@ -224,12 +191,7 @@ main > .hero--centred {
 }
 .bx__screen { min-width: 0; margin: 0; padding: 18px 24px; font: 400 13px/20px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--lx-200); }
 .bx__screen b { color: var(--lx-0); font-weight: 500; }
-/* GitHub syntax colours. Terminal surfaces stay dark in either theme. */
-#top {
-  --syntax-keyword: #b42332; --syntax-function: #6639ba; --syntax-number: #0550ae;
-  --syntax-string: #0a436f; --syntax-comment: #59636e;
-}
-html[data-theme="dark"] #top, .hero__window {
+:root {
   --syntax-keyword: #ff7b72; --syntax-function: #d2a8ff; --syntax-number: #79c0ff;
   --syntax-string: #a5d6ff; --syntax-comment: #a0a9b3;
 }
@@ -727,7 +689,7 @@ html[data-theme="dark"] :is(#t-macos, #t-github) img { filter: invert(1); }
   display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 12px 18px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--lx-100);
 }
-html[data-theme="dark"] .cmd { background: #121512; }
+html[data-theme="dark"] .cmd { background: #151624; }
 .cmd code { flex: 1; min-width: 0; padding-block: 9px; font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #p-linux .cmd::before {
   content: ""; flex: none; width: 18px; height: 22px; margin-top: 9px;
@@ -887,9 +849,9 @@ html[data-theme="dark"] .ig__src li.is-hot { box-shadow: inset 0 0 0 1px var(--l
 
 /* Privacy controls are shared by the homepage, blog, policy pages and 404. */
 .policy-links { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; color: var(--lx-700); }
-.policy-links a, [data-privacy-settings], .privacy-text-btn { display: inline-flex; align-items: center; min-height: 36px; }
-[data-privacy-settings], .privacy-text-btn { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
-.policy-links a:hover, [data-privacy-settings]:hover, .privacy-text-btn:hover, .privacy-notice a {
+.policy-links a, [data-privacy-settings] { display: inline-flex; align-items: center; min-height: 36px; }
+[data-privacy-settings] { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.policy-links a:hover, [data-privacy-settings]:hover, .privacy-notice a {
   text-decoration: underline; text-underline-offset: 3px; color: var(--ink);
 }
 .footer__legal { align-items: center; }
@@ -898,22 +860,18 @@ html[data-theme="dark"] .ig__src li.is-hot { box-shadow: inset 0 0 0 1px var(--l
   position: fixed; z-index: 100; bottom: max(16px, env(safe-area-inset-bottom)); left: max(16px, env(safe-area-inset-left));
   width: min(390px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
   border: 1px solid var(--lx-300); border-radius: 12px; background: var(--lx-0);
-  box-shadow: 0 6px 26px rgb(0 0 0 / .15); padding: 14px 18px 18px; color: var(--ink); font: 400 14px/1.48 var(--font-text);
+  box-shadow: 0 6px 26px rgb(0 0 0 / .15); padding: 20px; color: var(--ink); font: 400 14px/1.48 var(--font-text);
 }
-.privacy-notice__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.privacy-notice h2 { font: 600 17px/1.3 var(--font-text); letter-spacing: -.02em; }
+.privacy-notice h2 { font: 600 19px/1.3 var(--font-display); letter-spacing: -.02em; }
 .privacy-notice h2:focus { outline: none; }
-.privacy-notice p { margin: 4px 0 14px; color: var(--lx-700); }
-.privacy-text-btn { color: var(--lx-700); font-size: 13px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.privacy-notice p { margin: 8px 0 18px; color: var(--lx-700); }
 .privacy-notice__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .privacy-notice__actions button {
   min-height: 42px; padding: 8px; border: 1px solid var(--lx-300); background: var(--lx-100);
   color: var(--ink); font: 500 14px/1.4 var(--font-text); border-radius: 7px; cursor: pointer;
 }
+.privacy-notice__actions button[aria-pressed=true] { border-color:var(--orange); }
 .privacy-notice__actions button:hover { border-color: var(--lx-600); background: var(--lx-200); }
-#privacy-options { padding: 8px 0 12px; border-top: 1px solid var(--lx-300); }
-#privacy-options label { display: flex; align-items: center; gap: 10px; min-height: 38px; cursor: pointer; }
-#privacy-options input { width: 17px; height: 17px; flex: none; accent-color: var(--action); }
 .privacy-notice :is(button,input,a):focus-visible, [data-privacy-settings]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 380px) {
   .privacy-notice { padding: 10px 14px 14px; font-size: 13px; }

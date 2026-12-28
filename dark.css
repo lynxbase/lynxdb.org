@@ -1,0 +1,57 @@
+@font-face {
+  font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap;
+  src: url("fonts/instrument-sans.woff2") format("woff2");
+}
+html:root {
+  --paper:#fff0dc; --night:#07080f; --blue:#1f4bff; --red:#e8382c; --orange:#ff8f2b;
+  --font-display:"Instrument Sans",sans-serif;
+  color-scheme:dark;
+  --font-text:"Geist", system-ui, sans-serif;
+  --font-mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight:600; --display-tracking:-.035em; --display-tracking-xl:-.045em;
+  --p-inv-bg:var(--night); --p-inv-surface:#11121d; --p-inv-ink:var(--paper); --p-inv-muted:#c3bab6;
+  --p-inv-accent:var(--orange); --p-inv-action:var(--orange); --p-inv-accent-ink:var(--night); --p-inv-action-ink:var(--night);
+  --lx-1000:var(--night); --lx-lime-400:var(--orange); --lx-moss-300:#8aaaff;
+  --ground-bg:var(--p-surface); --ground-surface:var(--p-surface); --ground-accent:var(--p-surface);
+  --ground-ink:var(--p-ink); --ground-muted:var(--p-muted);
+  --p-bg:var(--night); --p-ink:var(--paper); --p-surface:#11121d; --p-muted:#bebac4;
+  --p-action:var(--orange); --p-accent:var(--orange); --p-action-ink:var(--night); --p-accent-ink:var(--night);
+  --lx-950:var(--paper); --lx-800:#eee6db; --lx-700:#dad3cd; --lx-600:#c1bbc2;
+  --lx-500:#93919d; --lx-300:#363745; --lx-200:#242431; --lx-100:var(--night); --lx-0:#11121d;
+  --lx-moss-800:var(--orange); --lx-moss-500:var(--orange);
+  --mark:brightness(0) invert(96%) sepia(6%) saturate(1154%) hue-rotate(320deg);
+}
+::selection { color:white; background:#1f4bff; }
+img[src*="lynxdb-mark"], .print__links img { filter:var(--mark); }
+.nav { position:sticky; }
+.nav__logo.brand { font:670 26px/1 var(--font-display); letter-spacing:-.05em; gap:9px; }
+.nav__logo.brand img.brand__mark { height:36px; }
+.nav .nav__link { font-size:15px; font-weight:500; color:var(--ink); }
+.nav:not(.is-open) .nav__actions > .btn--primary { color:var(--bg); background:var(--ink); border:0; gap:12px; }
+.nav:not(.is-open) .nav__actions > .btn--primary:hover { color:white; background:var(--blue); }
+.nav .download, .print .arrow, .swatches svg {
+  fill:none; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round; width:17px; height:17px; flex:none;
+}
+@media(min-width:1024px) {
+  .nav { --nav:80px; }
+  .nav .nav__actions .download { width:16px; height:16px; }
+  .nav .nav__actions { gap:16px; }
+  .nav .nav__links { gap:clamp(20px,2.4vw,36px); }
+  .nav .nav__actions > .btn--primary { padding-inline:20px; font-size:15px; }
+  .nav > .wrap, #top > .print > .wrap, #top > .console > .wrap, #top > .section > .wrap, #contact > .wrap, .blog-close > .wrap { width:86%; max-width:1376px; padding-inline:0; }
+}
+@media(max-width:600px) {
+  .nav__logo.brand { font-size:21px; }
+  .nav .download { display:none; }
+  .nav:not(.is-open) .nav__actions > .btn--primary { padding-inline:13px; }
+}
+@media(max-width:359px) {
+  .nav__logo.brand { font-size:19px; gap:4px; }
+}
+
+/* A static print of the homepage colours for reading pages. */
+.spectrum {
+  height:clamp(28px,3.8vw,60px);
+  background:linear-gradient(166deg,var(--night) 5%,var(--blue) 32%,#8aaaff 40%,var(--paper) 47%,var(--orange) 54%,var(--red) 67%,var(--night) 95%);
+  mask:radial-gradient(circle,#000 1.15px,transparent 1.35px) 0 0/3px 3px;
+}

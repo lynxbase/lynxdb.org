@@ -6,11 +6,15 @@ Source: https://lynxdb.org/blog/@evgenii.orlov/
 
 [evgenii@lynxdb.org](mailto:evgenii@lynxdb.org)
 
+LynxDB on S3 · 1
+
 25 December 2026 · 9 min read
 
 ## [Five S3 reads for a trace, zero on the second pass](https://lynxdb.org/blog/s3-storage/)
 
 A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
+
+LynxDB on S3 · 2
 
 25 December 2026 · 9 min read
 
@@ -18,11 +22,15 @@ A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 m
 
 We killed the indexer after it wrote 40 sidecars but before it published their manifest. The recovery path depends on which write you acknowledge. The same choice determines what 362.62 files per second means.
 
+LynxDB on S3 · 3
+
 25 December 2026 · 8 min read
 
 ## [When should a log query outlive its process?](https://lynxdb.org/blog/serverless-logs/)
 
 A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
+
+LynxDB on S3 · 4
 
 25 December 2026 · 9 min read
 
@@ -30,17 +38,23 @@ A count over a million events took 165 ms against raw Parquet, 244 ms with remot
 
 One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
 
+Engine
+
 27 November 2026 · 16 min read
 
 ## [Twenty-eight bytes from the end: inside the LynxDB engine](https://lynxdb.org/blog/inside-the-lynxdb-engine/)
 
 LynxDB opens a part file from its last 28 bytes, which locate a footer that describes every block: its first sort key, its key runs, its rows per hour. This post follows the Bluesky events from JSON lines into that footer, shows which queries end there and what the design costs, and sets each piece beside ClickHouse's MergeTree.
 
+Benchmarks
+
 27 November 2026 · 17 min read
 
 ## [Fourteen blocks of 61,246: how LynxDB answers JSONBench in 0.18 s](https://lynxdb.org/blog/lynxdb-on-jsonbench/)
 
 LynxDB answers JSONBench's five queries over 1 billion Bluesky events in 0.18 s on a warm cache; ClickHouse's published result is 6.9 s. Most of the answer comes from metadata kept per block: the exact distinct count in Q2 opens 14 of 61,246 blocks. Without its sort key LynxDB takes 10.2 s, and ClickHouse is faster.
+
+Using LynxDB
 
 27 November 2026 · 4 min read
 

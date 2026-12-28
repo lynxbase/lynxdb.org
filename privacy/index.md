@@ -2,7 +2,7 @@ Source: https://lynxdb.org/privacy/
 
 # Privacy policy
 
-Updated 26 December 2026
+Updated 28 December 2026
 
 Evgenii Orlov operates lynxdb.org and is the controller for this site and its blog. Contact [contact@lynxdb.org](mailto:contact@lynxdb.org) about your data. This policy covers the website, including www.lynxdb.org. It does not cover a database you run yourself or the separate services linked from this site.
 
@@ -16,9 +16,9 @@ The site uses Cloudflare Workers Logs for diagnostics. When the Worker serves Ma
 
 The terminal examples run in your browser with sample data. The installer uses browser information locally to select a platform. It can ask dl.lynxdb.org for the current release number and tag. That request does not include your platform selection.
 
-## [Optional features](https://lynxdb.org/privacy/#optional-features)
+## [Optional analytics](https://lynxdb.org/privacy/#optional-analytics)
 
-With your consent, we can remember your theme, allow Cloudflare Web Analytics, or both. Each purpose has its own setting. Analytics can report the page, referring site, device and browser characteristics, approximate location and performance measurements such as load time. We use these measurements to find slow pages and understand which content people read.
+With your consent, we use Cloudflare Web Analytics. Analytics can report the page, referring site, device and browser characteristics, approximate location and performance measurements such as load time. We use these measurements to find slow pages and understand which content people read.
 
 [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/faq/) keeps full-resolution measurements for seven days, then samples the data. Its dashboard makes up to six months of history available. We do not sell personal information or use advertising trackers.
 
