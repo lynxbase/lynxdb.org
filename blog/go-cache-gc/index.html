@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>How to cache 4 GiB in Go without making the garbage collector scan it · LynxDB blog</title>
-<meta name="description" content="Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.">
+<meta name="description" content="In a LynxDB test, filling a cache with 4 GiB of data added just 350 KiB to the part of memory that Go’s garbage collector scans for pointers. How can it skip the data itself?">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://lynxdb.org/blog/go-cache-gc/">
 <link rel="alternate" type="text/markdown" href="https://lynxdb.org/blog/go-cache-gc.md">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="LynxDB">
 <meta property="og:title" content="How to cache 4 GiB in Go without making the garbage collector scan it">
-<meta property="og:description" content="Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.">
+<meta property="og:description" content="In a LynxDB test, filling a cache with 4 GiB of data added just 350 KiB to the part of memory that Go’s garbage collector scans for pointers. How can it skip the data itself?">
 <meta property="og:url" content="https://lynxdb.org/blog/go-cache-gc/">
 <meta property="og:image" content="https://lynxdb.org/blog/go-cache-gc/cover.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -20,7 +20,7 @@
 <meta property="article:tag" content="Engine">
 <meta property="article:tag" content="Go">
 <meta property="article:tag" content="Garbage collection">
-<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/go-cache-gc/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/go-cache-gc/#article","mainEntityOfPage":"https://lynxdb.org/blog/go-cache-gc/","headline":"How to cache 4 GiB in Go without making the garbage collector scan it","description":"Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.","datePublished":"2026-12-29","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Engine","Go","Garbage collection"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/go-cache-gc/cover.png"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/go-cache-gc/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/go-cache-gc/#article","mainEntityOfPage":"https://lynxdb.org/blog/go-cache-gc/","headline":"How to cache 4 GiB in Go without making the garbage collector scan it","description":"In a LynxDB test, filling a cache with 4 GiB of data added just 350 KiB to the part of memory that Go’s garbage collector scans for pointers. How can it skip the data itself?","datePublished":"2026-12-29","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Engine","Go","Garbage collection"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/go-cache-gc/cover.png"}</script>
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/assets/brand/lynxdb-favicon-dark.svg" sizes="any" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
@@ -84,27 +84,53 @@
     <p class="post-meta"><span class="byline">
   <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
 </span>
-<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-29">29 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-29">29 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>15 min read</span></p>
   </header>
-  <p class="post__lead">Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.</p>
+  <p class="post__lead">In a LynxDB test, filling a cache with 4 GiB of data added just 350 KiB to the part of memory that Go’s garbage collector scans for pointers. How can it skip the data itself?</p>
   <div class="spectrum" aria-hidden="true"></div>
   <details class="toc toc--inline">
     <summary>On this page</summary>
-    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></li><li><a href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></li><li><a href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></li><li><a href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></li><li><a href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></li><li><a href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></li><li><a href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></li></ol></nav>
+    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#where-a-block-lives-in-memory">Where a block lives in memory</a></li><li><a href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></li><li><a href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></li><li><a href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></li><li><a href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></li><li><a href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></li><li><a href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></li><li><a href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></li></ol></nav>
   </details>
   <aside class="post__rail">
-    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></li><li><a href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></li><li><a href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></li><li><a href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></li><li><a href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></li><li><a href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></li><li><a href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></li></ol></nav>
+    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#where-a-block-lives-in-memory">Where a block lives in memory</a></li><li><a href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></li><li><a href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></li><li><a href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></li><li><a href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></li><li><a href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></li><li><a href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></li><li><a href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></li></ol></nav>
   </aside>
   <article class="prose">
-<p>A 4 GiB cache holds 16,384 blocks of 256 KiB each. Shrink the blocks to 4 KiB and you can fit 1,048,576 of them. Smaller blocks save bandwidth when a query needs only the first page.</p>
-<p>Where are you going to keep the million slice headers?</p>
-<p>In LynxDB, the <a href="/blog/s3-storage/#where-five-requests-go">L1 cache holds byte ranges fetched from S3</a>. A query can borrow a block, inspect it and give it back without copying the contents. The low six bits of the block’s ID tell us where to look inside a 4 MiB slab.</p>
+<p>Suppose you’re looking for a failed request in a log file stored on Amazon S3. LynxDB reads part of the file over the network and keeps a copy in RAM, the computer’s working memory. A moment later you run the same search with one more filter. If the copy is still there, the second query can read those bytes without another network request.</p>
+<p>LynxDB calls this <a href="/blog/s3-storage/#where-five-requests-go">first level of caching</a> L1. It needs both the bytes and a way to find them. The distinction explains the <a href="#what-the-350-kib-result-measures">350 KiB measurement</a>.</p>
+<h2 id="where-a-block-lives-in-memory" tabindex="-1"><a class="heading-link" href="#where-a-block-lives-in-memory">Where a block lives in memory</a></h2>
+<p>A <strong>block</strong> is a consecutive range of bytes from the file. A <strong>slot</strong> is the space in RAM where the cache puts that block. When the cache runs out of room, it can discard a block and use the same slot for a different one. The original bytes remain on S3.</p>
+<p>The cache keeps a <strong>directory</strong>, a table that maps each block to its slot. When the second query asks for the same range of the same file version, LynxDB looks it up in the directory. Finding the block there is a <em>cache hit</em>.</p>
+<p>Memory sizes here use powers of two. A byte holds eight bits, each a zero or a one. A kibibyte (KiB) is 1,024 bytes. A mebibyte (MiB) is 1,024 KiB, and a gibibyte (GiB) is 1,024 MiB.</p>
+<p>LynxDB sets aside memory in chunks called <strong>slabs</strong>. Each slab holds 4 MiB, or 4,096 KiB. LynxDB divides it into 16 equal regions called <strong>frames</strong>, each 256 KiB wide. A frame can hold one block of column data or four smaller blocks of 64 KiB each. LynxDB uses the smaller slots for indexes and metadata that tell a query which parts of the file to read.</p>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>One 4 MiB slab in RAM</b><span>16 frames × 256 KiB</span></div>
+<div class="fig-strip" aria-hidden="true" style="--cols:16"><div class="fig-blocks"><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+</div>
+<div class="fig-dash">
+<div class="fig-dash__label">Two ways to use the highlighted frame</div>
+<div class="fig-group">
+<div class="fig-head"><b>Four index blocks</b><span>4 × 64 KiB</span></div>
+<div class="fig-share" aria-hidden="true"><i class="is-read" style="--g:1"></i><i class="is-read" style="--g:1"></i><i class="is-read" style="--g:1"></i><i class="is-read" style="--g:1"></i></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>One column data block</b><span>1 × 256 KiB</span></div>
+<div class="fig-share" aria-hidden="true"><i class="is-read" style="--g:1"></i></div>
+</div>
+</div>
+</div>
+<figcaption>Each square is one frame. Using all 16 frames for index blocks gives 16 × 4 = 64 slots. Using them for column data gives 16 larger slots in the same 4 MiB.</figcaption>
+</figure>
+<p>Go manages a region of memory called the <strong>heap</strong>. A <strong>pointer</strong> holds the address of some data in memory. The garbage collector (GC) follows pointers from the running program to find objects that are still reachable. It can reclaim the space occupied by objects it can no longer reach.</p>
+<p>The bytes in a slab stay in use as long as the cache holds a pointer to them. Whether the collector also has to look <em>inside</em> the slab for more pointers depends on the type of data stored there.</p>
 <h2 id="one-allocation-a-million-pointers" tabindex="-1"><a class="heading-link" href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></h2>
-<p>Start with one large allocation on a 64-bit machine.</p>
+<p>For a simpler experiment, take the same 4 GiB budget as the LynxDB test and put all the bytes in one array. The code below asks Go to allocate that space on a 64-bit machine. Shifting 4 left by 30 bits gives 4 × 2³⁰ bytes, or 4 GiB.</p>
 <figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go">buf <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> <span class="token number">4</span><span class="token operator">&lt;&lt;</span><span class="token number">30</span><span class="token punctuation">)</span></code></pre></figure>
-<p>The standard Go runtime can already skip the entire backing array when looking for pointers. The slice header has a pointer to the array, a length and a capacity. Once the collector reaches the array, it knows from the element type that there are no more pointers to follow. Even if eight consecutive bytes happen to encode a valid heap address, they’re still bytes.</p>
-<p>You can see the decision in <a href="https://go.dev/src/runtime/malloc.go">the runtime allocator</a>. Look for the call to <code class="nowrap">allocLarge</code> and the test for <code class="nowrap">typ.Pointers()</code>. The runtime calls pointer-free storage <em>noscan</em>.</p>
-<p>Now keep one slice per 4 KiB block in a directory.</p>
+<p>In Go a <strong>slice</strong> is a view into an array. The variable <code class="nowrap">buf</code> holds a small description of that view, called a slice header. It contains a pointer to the first byte, a length (how many bytes we can read) and a capacity (how far the slice can grow in place).</p>
+<p>The GC follows the pointer in the header to keep the array alive. It knows that the array contains only bytes, so it can skip all 4 GiB when looking for more pointers. Even a sequence of bytes that happens to spell a valid address is still just data. <a href="https://go.dev/src/runtime/malloc.go">Go’s allocator</a> calls this kind of storage <em>noscan</em>.</p>
+<p>Now give every block its own slice. I’ll use 4 KiB blocks here to make the cost of the directory easy to see. That’s smaller than either block size in LynxDB. Shifting 4 left by 10 bits gives 4 × 1,024 bytes.</p>
 <figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go"><span class="token keyword">const</span> blockSize <span class="token operator">=</span> <span class="token number">4</span> <span class="token operator">&lt;&lt;</span> <span class="token number">10</span>
 views <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> <span class="token function">len</span><span class="token punctuation">(</span>buf<span class="token punctuation">)</span><span class="token operator">/</span>blockSize<span class="token punctuation">)</span>
 <span class="token keyword">for</span> i <span class="token operator">:=</span> <span class="token keyword">range</span> views <span class="token punctuation">{</span>
@@ -112,7 +138,8 @@ views <span class="token operator">:=</span> <span class="token function">make</
     hi <span class="token operator">:=</span> lo <span class="token operator">+</span> blockSize
     views<span class="token punctuation">[</span>i<span class="token punctuation">]</span> <span class="token operator">=</span> buf<span class="token punctuation">[</span>lo<span class="token punctuation">:</span>hi<span class="token punctuation">:</span>hi<span class="token punctuation">]</span>
 <span class="token punctuation">}</span></code></pre></figure>
-<p>No payload bytes moved. Every assignment put a new pointer into the directory’s backing array. On amd64 each entry occupies 24 bytes, eight of which hold a pointer.</p>
+<p>Each iteration takes the bytes from <code class="nowrap">lo</code> up to, but excluding, <code class="nowrap">hi</code>. The final <code class="nowrap">hi</code> limits the slice’s capacity to that block. The assignment copies only a header into the directory. On amd64, the 64-bit x86 architecture used for this experiment, the pointer, length and capacity each take eight bytes. A header takes 3 × 8 = 24 bytes.</p>
+<p>Divide the 4,194,304 KiB in 4 GiB by the block size to get the entry count. At 4 KiB per block that’s 1,048,576 entries. Multiply by 24 bytes to get 25,165,824 bytes, or 24 MiB, for the directory alone.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -142,10 +169,11 @@ views <span class="token operator">:=</span> <span class="token function">make</
 <p>All those pointers can point into the very same allocation. The collector still has to find the pointers in the directory. It only needs to mark the destination once per collection.</p>
 <p>An allocation count misses this difference. The directory takes one allocation whether it holds 16,384 entries or a million.</p>
 <h2 id="replace-pointers-with-coordinates" tabindex="-1"><a class="heading-link" href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></h2>
-<p>To isolate the cost of the directory, I split the payload into 4 MiB chunks called slabs. Both versions keep the same <code class="nowrap">[][]byte</code> of slabs alive. Only the per-block directory changes.</p>
-<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go"><span class="token comment">// Three machine words per block in either layout.</span>
-views <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> n<span class="token punctuation">)</span>  <span class="token comment">// pointer, length, capacity</span>
+<p>To measure the cost of those pointers, I split the data into 4 MiB slabs, just as LynxDB does. Both versions keep a list of slabs alive. With 4,096 MiB of data and 4 MiB per slab, the list needs 1,024 slice headers.</p>
+<p>The difference is in the directory that locates individual blocks. Each run builds one of these two arrays, where <code class="nowrap">n</code> is the number of blocks.</p>
+<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go">views <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> n<span class="token punctuation">)</span>  <span class="token comment">// pointer, length, capacity</span>
 coords <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token number">3</span><span class="token punctuation">]</span><span class="token builtin">int</span><span class="token punctuation">,</span> n<span class="token punctuation">)</span> <span class="token comment">// slab number, offset, length</span></code></pre></figure>
+<p>An offset counts bytes from the start of a slab. Given the three integers in <code class="nowrap">coords</code>, a reader selects the slab, skips that many bytes and reads the specified length. On amd64 three integers take the same 24 bytes as a slice header. That keeps the size of the directory fixed while we change what the GC sees.</p>
 <figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-head"><b>One million blocks, two directories</b><span>4 KiB per block</span></div>
@@ -167,10 +195,14 @@ coords <span class="token operator">:=</span> <span class="token function">make<
 </div>
 <div class="fig-box"><b>Shared slab directory</b><span>1,024 slice headers keep 4 GiB of pointer-free storage alive.</span></div>
 </div>
-<figcaption>Both block directories occupy 24 MiB on amd64. Only the slice directory contains pointers. Both designs also keep a separate list of slabs.</figcaption>
+<figcaption>The calculated sizes here cover the block directory alone. The collector still has to follow the pointers in the shared list of slabs.</figcaption>
 </figure>
-<p>The second layout locates a block by indexing into the slab list. All three words are integers. The example deliberately spends 24 bytes per entry even though we could pack the coordinates more tightly. Otherwise we’d be measuring two changes at once.</p>
-<p>I ran each layout in three fresh processes on Linux/amd64 with Go 1.27.5 and <code class="nowrap">GOMAXPROCS=2</code>. With 4 GiB of payload, I measured the increase in live heap (<code class="nowrap">/gc/heap/live:bytes</code>) and scannable heap (<code class="nowrap">/gc/scan/heap:bytes</code>) over each process’s baseline. The table shows the medians. The <a href="results.csv">raw measurements</a> also include the 256 MiB runs.</p>
+<p>The <a href="#try-it-with-256-mib-first">experiment below</a> reads two <a href="https://pkg.go.dev/runtime/metrics#hdr-Supported_metrics">Go runtime metrics</a> before allocating the slabs and again after filling the directory. Each reading follows two forced garbage collections.</p>
+<ul>
+<li><strong>Live</strong> (<code class="nowrap">/gc/heap/live:bytes</code>) measures the space occupied by objects the last collection found reachable. It includes the data in the slabs.</li>
+<li><strong>Scan</strong> (<code class="nowrap">/gc/scan/heap:bytes</code>) measures the heap space that can contain pointers. This is the <em>scannable heap</em>. To see how much time the collector spends scanning it, you can take a CPU profile.</li>
+</ul>
+<p>I ran each combination of block size and directory layout in three fresh processes on Linux/amd64 with Go 1.27.5. I set <code class="nowrap">GOMAXPROCS=2</code> to let Go execute code on up to two CPUs at once. Each cell below is the median of the three increases over baseline, rounded to one decimal place, with 4 GiB of data.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -202,6 +234,7 @@ coords <span class="token operator">:=</span> <span class="token function">make<
 </tr>
 </tbody>
 </table></div>
+<p>For example, filter the <a href="results.csv">raw measurements</a> to <code class="nowrap">mib=4096</code>, <code class="nowrap">kib=4</code> and <code class="nowrap">views=true</code>. The middle value of <code class="nowrap">scan_delta_B</code> after sorting the three readings is 25,191,576 bytes. Dividing by 1,024 gives 24,601.1 KiB.</p>
 <figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-group">
@@ -223,13 +256,17 @@ coords <span class="token operator">:=</span> <span class="token function">make<
 </div>
 <figcaption>4 GiB of payload in 4 KiB blocks. Each value is the median of three processes. The 26.8 KiB bar is drawn at the minimum visible width.</figcaption>
 </figure>
-<p>For 256 KiB blocks, the difference in scannable heap is <strong>383.9 KiB</strong>, almost exactly the 384 KiB we predicted for 16,384 slice headers.</p>
-<p>The 4 KiB case explains a subtlety in <a href="https://pkg.go.dev/runtime/metrics#hdr-Supported_metrics">Go’s runtime metrics</a>. A million pointers occupy 8 MiB. Why did the metric move by roughly 24 MiB? <code class="nowrap">/gc/scan/heap:bytes</code> reports the extent of scannable heap space. The pointer in each slice header makes the array scannable almost to its end. The runtime has type information to distinguish pointers from lengths and capacities.</p>
-<p>The remaining 27 KiB makes sense too. We kept 1,024 slab headers in both versions. Those alone account for 24 KiB before allocator rounding and other process-wide changes.</p>
+<p>The live heap numbers follow from the size of the directory. At 4 KiB per block, 4,096 MiB of data plus 24 MiB of headers or coordinates accounts for almost all of the 4,120 MiB. At 256 KiB per block the directory adds only 384 KiB, or 0.375 MiB.</p>
+<p>For 256 KiB blocks, the difference in scannable heap is 410.6 − 26.7 = <strong>383.9 KiB</strong>, almost exactly the 384 KiB we predicted for 16,384 slice headers.</p>
+<p>For 4 KiB blocks the difference is about 24 MiB. The pointers themselves take just 1,048,576 × 8 bytes, or 8 MiB. Why does the metric move by three times that? Each pointer is followed by two integers. The last pointer is close to the end of the array, so almost the entire array counts as scannable. Go uses type information to skip the integers when following pointers.</p>
+<p>Even the coordinate version adds 26.8 KiB of scannable heap. The shared list of slabs alone takes 1,024 × 24 bytes, or 24 KiB. The metric covers the whole process, so we can’t assign the remaining 2.8 KiB to a particular allocation from these readings.</p>
 <h2 id="how-lynxdb-decodes-slot-id-467" tabindex="-1"><a class="heading-link" href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></h2>
-<p>I chose 467 arbitrarily for this example. Like any slot ID, it tells LynxDB which slab holds the block and where the block starts within that slab.</p>
-<p>A slab is exactly 4 MiB and the smallest slot is 64 KiB. That gives us 64 possible starting positions, so the position fits in six bits.</p>
-<p>Each of the cache’s 64 shards has its own slab directory. Within a shard, a hash bucket holds a hash and a 32-bit ID. This example combines the write and read paths and omits locking and key checks.</p>
+<p>LynxDB can pack the slab number and the position within it into one 32-bit integer, the <strong>slot ID</strong>. I chose 467 arbitrarily for this example.</p>
+<p>The ID only has meaning within one directory. LynxDB splits L1 into 64 partitions called <strong>shards</strong>, each with its own directory and locks. This lets operations on different shards proceed in parallel.</p>
+<p>The file version, byte range and kind of data form a block’s key. LynxDB uses the key to select a shard. Within that shard, it uses a hash, a number computed from the key, to find a candidate slot ID. Different keys can produce the same hash, so the cache checks the full key before returning any bytes.</p>
+<p>The number 64 appears again for an independent reason. Inside one slab, 4,096 KiB ÷ 64 KiB gives 64 possible starting positions numbered 0 through 63. Six bits can represent exactly 2⁶ = 64 values. The low six bits of the ID store the position. The remaining 26 bits store the slab number within the shard.</p>
+<p>For ID 467, dividing by 64 gives 7 with a remainder of 19. That puts the block in slab 7, slot 19. Both numbers start at zero. To go back the other way, multiply the slab number by 64 and add the position.</p>
+<p>Here’s the address calculation from the write and read paths. On insertion, <code class="nowrap">p</code> is the slab number and <code class="nowrap">slot</code> is the position. On lookup, <code class="nowrap">s</code> is the selected shard. The example leaves out the lock and key checks.</p>
 <figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go">id <span class="token operator">:=</span> <span class="token punctuation">(</span><span class="token function">uint32</span><span class="token punctuation">(</span>p<span class="token punctuation">)</span> <span class="token operator">&lt;&lt;</span> <span class="token number">6</span><span class="token punctuation">)</span> <span class="token operator">|</span> <span class="token function">uint32</span><span class="token punctuation">(</span>slot<span class="token punctuation">)</span>
 
 <span class="token comment">// Decode the ID on lookup.</span>
@@ -239,7 +276,8 @@ meta <span class="token operator">:=</span> <span class="token operator">&amp;</
 off <span class="token operator">:=</span> <span class="token function">int</span><span class="token punctuation">(</span>position<span class="token punctuation">)</span> <span class="token operator">&lt;&lt;</span> <span class="token number">16</span>
 end <span class="token operator">:=</span> off <span class="token operator">+</span> <span class="token function">int</span><span class="token punctuation">(</span>meta<span class="token punctuation">.</span>dataLen<span class="token punctuation">)</span>
 view <span class="token operator">:=</span> s<span class="token punctuation">.</span>slabBufs<span class="token punctuation">[</span>page<span class="token punctuation">]</span><span class="token punctuation">[</span>off<span class="token punctuation">:</span>end<span class="token punctuation">:</span>end<span class="token punctuation">]</span></code></pre></figure>
-<p>Dividing 467 by 64 gives 7 with a remainder of 19. The right shift gives us the quotient (slab 7), and the mask gives us the remainder (slot 19). Multiply 19 by 65,536 and the first byte sits at offset 1,245,184. A metadata block can start there. A 256 KiB data block needs a whole frame, so it starts at a multiple of four slots.</p>
+<p>The first line shifts the slab number left by six bits to make room for the position. The <code class="nowrap">|</code> operator puts the position in those bits. On lookup, <code class="nowrap">id &gt;&gt; 6</code> removes them to recover the slab number. The mask <code class="nowrap">63</code> is six ones in binary, so <code class="nowrap">id &amp; 63</code> keeps only the position.</p>
+<p>One position spans 64 × 1,024 = 65,536 bytes, or 2¹⁶. That’s why the code shifts the position left by 16 to get a byte offset. Slot 19 starts at byte 19 × 65,536 = 1,245,184 within the slab. The slot record supplies <code class="nowrap">dataLen</code>, the number of valid bytes to read.</p>
 <figure class="fig" data-animate>
 <div class="fig-panel">
 <div class="fig-head"><b>Decode slot ID 467</b><span>467 = 7 × 64 + 19</span></div>
@@ -261,15 +299,16 @@ view <span class="token operator">:=</span> s<span class="token punctuation">.</
 <ul class="fig-legend is-row"><li><i class="is-read"></i>Selected slot</li><li><i class="is-skip"></i>Other slots</li></ul>
 </div>
 </div>
-<figcaption>Each square represents 64 KiB. Slot 19 is the twentieth square because numbering starts at zero.</figcaption>
+<figcaption>Here each square represents 64 KiB. Slot 19 is the twentieth square in the eighth slab of the selected shard. An index block can start here. A 256 KiB data block needs a full frame, so it can start only at a multiple of four.</figcaption>
 </figure>
 <p>Notice the last <code class="nowrap">end</code> in the slice expression. It caps the view at the end of the block. Appending a byte forces Go to allocate a new backing array instead of overwriting the next slot. A caller can still write through the slice, so readers must treat the contents as read-only.</p>
-<p>The same design carries over to the bookkeeping. Each slot has a 64-byte record containing a value-type block key, a hash, a pin count, a frequency counter, a length, a generation and state flags. A page of 64 records takes 4 KiB and contains zero Go pointers. The shard keeps a pointer to that page.</p>
+<p>The 32-bit ID is only the location. LynxDB also keeps a record for each position in a slab. The record holds the full key, its hash, the data length and the state the cache needs to decide when it can reuse the slot. The Go type <code class="nowrap">l1SlotMeta</code> has a compile-time size check of 64 bytes. All its fields are pointer-free. A page of 64 records takes 64 × 64 = 4,096 bytes, or 4 KiB. The collector can follow a pointer to that page and skip its contents.</p>
 <p>That’s a useful place to look during code review. Adding a single <code class="nowrap">string</code> field for debugging would give every record a pointer, even if the field were usually empty. A size assertion catches a larger record. It can miss a pointer that replaces an equally sized integer.</p>
 <h2 id="a-slice-can-stay-alive-and-still-be-wrong" tabindex="-1"><a class="heading-link" href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></h2>
-<p>Imagine a reader borrows slot 19 and hands the slice to a decoder. Meanwhile, the cache evicts that entry and fills slot 19 with another object. The decoder still holds a perfectly valid Go pointer. It’s reading somebody else’s data.</p>
-<p>The GC can keep the slab alive. Only the cache knows when it’s safe to reuse the slot.</p>
-<p>On a hit, <code class="nowrap">L1Cache.Get</code> takes a read lock on the relevant lane, checks the full key and slot state, then increments the pin count <strong>before</strong> dropping the lock. The returned handle owns that pin.</p>
+<p>Suppose the cache could discard a block while a query was still decoding it. If the cache filled slot 19 with a different block, the decoder would still hold a perfectly valid Go pointer. It would now read somebody else’s data.</p>
+<p>The GC can keep the slab alive. Only the cache knows when it’s safe to discard the block, an operation called <strong>eviction</strong>. A <strong>pin</strong> is a reader’s claim on a slot. As long as the pin count is positive, the cache can’t reuse that space.</p>
+<p>Each shard has separate locks for small blocks and large blocks. On a hit, <code class="nowrap">L1Cache.Get</code> holds the corresponding read lock while checking the full key and slot state. It increments the pin count <strong>before</strong> dropping the lock. The returned handle <code class="nowrap">h</code> gives the caller a slice, <code class="nowrap">h.Data</code>, and a way to give up the pin, <code class="nowrap">h.Release()</code>.</p>
+<p>Here’s the pattern for a reader. If the lookup misses, it returns an error. On a hit, the decoder puts its result in memory the caller owns.</p>
 <figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go">h<span class="token punctuation">,</span> ok <span class="token operator">:=</span> cache<span class="token punctuation">.</span><span class="token function">Get</span><span class="token punctuation">(</span>key<span class="token punctuation">)</span>
 <span class="token keyword">if</span> <span class="token operator">!</span>ok <span class="token punctuation">{</span>
     <span class="token keyword">return</span> errMiss
@@ -302,15 +341,17 @@ view <span class="token operator">:=</span> s<span class="token punctuation">.</
 </div>
 <figcaption>The first path shows LynxDB’s ordering. The second shows a possible race if we moved the increment outside the lock.</figcaption>
 </figure>
-<p>Unlocking before pinning would let an eviction slip between the two operations. The decoder also has to finish using the bytes before <code class="nowrap">Release</code> runs. If it returns a subslice of <code class="nowrap">h.Data</code>, the caller gets an unprotected view. For an asynchronous reader, acquire an independent handle with <code class="nowrap">Retain</code> while the first one is valid, or copy the bytes you need.</p>
+<p>Unlocking before pinning would let an eviction slip between the two operations. In the example, <code class="nowrap">defer</code> releases the pin when the function returns. The decoder must finish reading by then. If its result contains a slice of <code class="nowrap">h.Data</code>, the caller gets an unprotected view.</p>
+<p>For a reader that continues after the function returns, copy the bytes it needs or call <code class="nowrap">h.Retain()</code> while the original pin is still held. That gives the reader its own handle and pin. It must call <code class="nowrap">Release</code> on that handle when it finishes.</p>
 <h2 id="what-the-350-kib-result-measures" tabindex="-1"><a class="heading-link" href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></h2>
-<p>The <a href="https://github.com/lynxbase/lynxdb/pull/443">original LynxDB test report</a> recorded these process-wide deltas on an Apple M5 Pro with 48 GiB of RAM, running Go 1.27.5 on macOS/arm64.</p>
+<p>The <a href="https://github.com/lynxbase/lynxdb/pull/443">original LynxDB test report</a> measured the complete L1 cache on an Apple M5 Pro with 48 GiB of RAM and Go 1.27.5 on macOS/arm64. The two tests in <code>pkg/objstore/cache/l1_test.go</code> create blocks in memory and insert them directly into the cache. Neither test needs an S3 connection.</p>
+<p>Each test forces two garbage collections, reads <code class="nowrap">/gc/scan/heap:bytes</code> and then creates and fills the cache. The last column is the increase from that baseline after further collections, reported in whole KiB. It includes changes across the process.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
-<th>L1 slabs</th>
+<th>Slab bytes</th>
 <th style="text-align:right">Blocks</th>
-<th style="text-align:right">Scannable heap</th>
+<th style="text-align:right">Scan increase</th>
 </tr>
 </thead>
 <tbody>
@@ -326,14 +367,18 @@ view <span class="token operator">:=</span> s<span class="token punctuation">.</
 </tr>
 </tbody>
 </table></div>
-<p>The larger test fills each shard with ten slabs of 64 KiB index blocks and six slabs of 256 KiB columnar blocks. Across 64 shards that’s 40,960 index blocks plus 6,144 data blocks. The test checks the slab byte count, starts 32 goroutines repeatedly pinning index blocks and forces five collections.</p>
-<p>The smaller test uses a different block mix. Subtracting the two results gives 36 KiB, but extrapolating that difference to a 64 GiB cache would be a guess. And the 27 KiB from our directory experiment leaves out the production cache’s shards, locks, eviction queues and readers.</p>
-<p>To run the larger regression test from the LynxDB repository, use an isolated host with at least 24 GiB of physical memory. The test skips under the race detector and in short mode.</p>
+<p>The block counts come from the mix chosen for each test. A slab fits 64 small blocks or 16 large ones.</p>
+<p><strong>512 MiB.</strong> Each of the 64 shards gets one slab for metadata and indexes and one for column data. That’s 64 × 2 × 4 MiB = 512 MiB, spread across 64 × (64 + 16) = 5,120 blocks. The test forces two more collections before reading the metric.</p>
+<p><strong>4 GiB.</strong> Each shard gets ten slabs of index blocks and six of column data. The 64 shards hold 64 × 16 = 1,024 slabs of 4 MiB each. The index accounts for 64 × 10 × 64 = 40,960 blocks and the column data for 64 × 6 × 16 = 6,144. Together that’s 47,104 blocks. The million-block example used much smaller 4 KiB blocks to isolate the cost of the directory.</p>
+<p>The larger test starts 32 concurrent readers. Each repeatedly pins an index block, reads one byte and releases the pin. The test forces five collections and samples the heap while the readers are still running. These readers exercise the cache directly, without running a query through the rest of the database.</p>
+<p>Why does L1 add 350 KiB when the coordinate experiment added only 26.8 KiB? The experiment keeps a list sized to the exact number of slabs. L1 reserves extra entries in each shard so a busy shard can hold more than its average share. It also keeps pointers to the pages of slot records. The two tests use different block mixes and reader workloads, so the 36 KiB difference between 314 and 350 KiB gives us no reliable cost per slab.</p>
+<p>To run the larger test from the LynxDB repository, use an isolated host. The test itself checks for at least 24 GiB of physical memory and skips in short mode or under the race detector. Set <code class="nowrap">LYNXDB_TEST_4GIB=1</code> to opt in and use <code class="nowrap">-count=1</code> to bypass Go’s test result cache.</p>
 <figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token assign-left variable">LYNXDB_TEST_4GIB</span><span class="token operator">=</span><span class="token number">1</span> go <span class="token builtin class-name">test</span> ./pkg/objstore/cache <span class="token parameter variable">-count</span><span class="token operator">=</span><span class="token number">1</span> <span class="token parameter variable">-v</span> <span class="token punctuation">\</span>
   <span class="token parameter variable">-run</span> <span class="token string">'^TestL1GCScanAndSTW4GiBUnder32ConcurrentQueries$'</span></code></pre></figure>
-<p>Check the verbose output for <code class="nowrap">SKIP</code>. The test allows up to 2 MiB of additional scannable heap. The 350 KiB figure is one observed result.</p>
+<p>Check the verbose output for <code class="nowrap">SKIP</code>. The test fails if the increase in scannable heap exceeds its 2 MiB limit. The reported 350 KiB is one observation and can vary between runs.</p>
 <h2 id="try-it-with-256-mib-first" tabindex="-1"><a class="heading-link" href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></h2>
-<p>Save this program as <code class="nowrap">scan.go</code>. It uses only the Go standard library and writes to every 4 KiB of payload.</p>
+<p>You can repeat the directory experiment with just the Go standard library. Save the program as <code class="nowrap">scan.go</code>. Its default 256 MiB payload is small enough to try without allocating the full 4 GiB. It uses 4 MiB slabs, so the payload must be a multiple of 4 MiB and the block size must divide 4,096 KiB evenly.</p>
+<p>The program writes one byte every 4,096 <strong>bytes</strong> to touch the allocated memory. This stride stays fixed when you change the block size.</p>
 <figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go"><span class="token keyword">package</span> main
 
 <span class="token keyword">import</span> <span class="token punctuation">(</span>
@@ -395,18 +440,19 @@ view <span class="token operator">:=</span> s<span class="token punctuation">.</
 	runtime<span class="token punctuation">.</span><span class="token function">KeepAlive</span><span class="token punctuation">(</span>index<span class="token punctuation">)</span>
 	fmt<span class="token punctuation">.</span><span class="token function">Printf</span><span class="token punctuation">(</span><span class="token string">"%d,%d,%t,%d,%d,%d\n"</span><span class="token punctuation">,</span> <span class="token operator">*</span>mib<span class="token punctuation">,</span> <span class="token operator">*</span>kib<span class="token punctuation">,</span> <span class="token operator">*</span>views<span class="token punctuation">,</span> n<span class="token punctuation">,</span> l1<span class="token operator">-</span>l0<span class="token punctuation">,</span> s1<span class="token operator">-</span>s0<span class="token punctuation">)</span>
 <span class="token punctuation">}</span></code></pre></figure>
-<p>The two <code class="nowrap">KeepAlive</code> calls keep the slabs and directory reachable through the final collections. Otherwise the compiler could mark the directory dead before we measure it.</p>
-<p>Run each layout in a separate process so the first directory can’t affect the second measurement. Here’s one run with Go 1.27.5 on macOS/arm64.</p>
+<p>The first call to <code class="nowrap">sample()</code> warms up the measurement code. The second takes the baseline. The two <code class="nowrap">KeepAlive</code> calls keep the slabs and directory reachable through the final collections. Otherwise the compiler could mark the directory dead before we measure it.</p>
+<p>Run each layout in a separate process so the first directory can’t affect the second measurement. This example comes from a separate run on macOS/arm64 with Go 1.27.5. The CSV linked above contains the Linux runs.</p>
 <figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-p">$</span> <span class="t-cmd"><span class="t-c">go</span> build -o scan scan.go</span>
 <span class="t-p">$</span> <span class="t-cmd">GOMAXPROCS=2 ./scan -views=true</span>
 256,4,true,65536,270010112,1574568
 <span class="t-p">$</span> <span class="t-cmd">GOMAXPROCS=2 ./scan -views=false</span>
 256,4,false,65536,270010112,1792</code></pre></figure>
-<p>The columns are payload MiB, block KiB, whether the directory holds slices, block count, change in live bytes and change in scannable bytes. In this run the live heap grew by exactly the same amount in both processes. The last column differs by 1,572,776 bytes, about 1.5 MiB for 65,536 slice headers.</p>
-<p>To reproduce the larger rows, add <code class="nowrap">-mib 4096 -kib 4</code> or <code class="nowrap">-mib 4096 -kib 256</code> to both runs on a machine with ample free memory.</p>
+<p>The first four columns describe the run. The payload is 256 MiB, each block is 4 KiB, and <code class="nowrap">true</code> selects slices while <code class="nowrap">false</code> selects coordinates. Dividing 256 × 1,024 KiB by 4 KiB gives 65,536 blocks.</p>
+<p>The last two columns give the increase in live and scannable heap, in bytes. Both runs added 270,010,112 live bytes. Subtract the last column to get 1,574,568 − 1,792 = 1,572,776 bytes. The prediction from the headers alone is 65,536 × 24 = 1,572,864 bytes, or 1.5 MiB. The two numbers differ by 88 bytes in this run.</p>
+<p>To reproduce the larger rows on a machine with enough free memory, add <code class="nowrap">-mib 4096 -kib 4</code> or <code class="nowrap">-mib 4096 -kib 256</code> to each invocation of <code class="nowrap">./scan</code>. Run each combination three times and take the middle value for each metric.</p>
 <h2 id="when-i-d-keep-the-slice-headers" tabindex="-1"><a class="heading-link" href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></h2>
-<p>If my cache only held 16,384 large blocks, I’d happily spend 384 KiB on a directory of slices until a profile gave me a reason to do otherwise. For a database that already needs fixed slots for eviction and pinning, the integer ID earns its keep twice. It identifies the slot and keeps the directory pointer-free.</p>
-<p>There’s still a 4 GiB bill to pay. The slabs count toward live heap and the runtime’s memory limit. With little headroom under <code class="nowrap">GOMEMLIMIT</code>, frequent collections can consume CPU while reclaiming very little. <a href="https://go.dev/doc/gc-guide">Go’s GC guide</a> explains how heap growth and the memory limit interact.</p>
+<p>If my cache only held 16,384 large blocks, I’d spend 384 KiB on a directory of slices until a profile gave me a reason to do otherwise. LynxDB already needs fixed slots for eviction and pinning. Using their integer IDs in the lookup table keeps a pointer out of every entry.</p>
+<p>All 4 GiB of slabs still count toward the live heap and Go’s soft memory limit, set with <code class="nowrap">GOMEMLIMIT</code>. If the cache leaves too little room for the rest of the program, the collector can run frequently and reclaim very little. <a href="https://go.dev/doc/gc-guide">Go’s GC guide</a> explains how heap growth and the memory limit interact.</p>
 <p>Before changing a cache, I’d hold its byte budget constant and halve the block size. Watch live heap and scannable heap separately. If the second grows with the entry count, inspect the directory. Then measure GC CPU and query latency under the same workload. Those last two measurements tell you whether the change was worth shipping.</p>
 
   </article>
