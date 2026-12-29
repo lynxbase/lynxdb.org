@@ -126,7 +126,9 @@ The remaining 27 KiB makes sense too. We kept 1,024 slab headers in both version
 
 ## How LynxDB decodes slot ID 467
 
-LynxDB can encode a block’s coordinates in a single integer. A slab is exactly 4 MiB and the smallest slot is 64 KiB. That gives us 64 possible starting positions, so the position fits in six bits.
+I chose 467 arbitrarily for this example. Like any slot ID, it tells LynxDB which slab holds the block and where the block starts within that slab.
+
+A slab is exactly 4 MiB and the smallest slot is 64 KiB. That gives us 64 possible starting positions, so the position fits in six bits.
 
 Each of the cache’s 64 shards has its own slab directory. Within a shard, a hash bucket holds a hash and a 32-bit ID. This example combines the write and read paths and omits locking and key checks.
 
@@ -142,7 +144,7 @@ end := off + int(meta.dataLen)
 view := s.slabBufs[page][off:end:end]
 ```
 
-Take ID 467. Shifting right by six gives slab 7. Masking with 63 gives slot 19. Multiply 19 by 65,536 and the first byte sits at offset 1,245,184. A metadata block can start there. A 256 KiB data block needs a whole frame, so it starts at a multiple of four slots.
+Dividing 467 by 64 gives 7 with a remainder of 19. The right shift gives us the quotient (slab 7), and the mask gives us the remainder (slot 19). Multiply 19 by 65,536 and the first byte sits at offset 1,245,184. A metadata block can start there. A 256 KiB data block needs a whole frame, so it starts at a multiple of four slots.
 
 <figure class="fig" data-animate>
 <div class="fig-panel">
