@@ -2,9 +2,17 @@ Source: https://lynxdb.org/blog/@evgenii.orlov/
 
 # Evgenii Orlov
 
-@evgenii.orlov · 7 articles
+@evgenii.orlov · 8 articles
 
 [evgenii@lynxdb.org](mailto:evgenii@lynxdb.org)
+
+Engine
+
+29 December 2026 · 15 min read
+
+## [How to cache 4 GiB in Go without making the garbage collector scan it](https://lynxdb.org/blog/go-cache-gc/)
+
+In a LynxDB test, filling a cache with 4 GiB of data added just 350 KiB to the part of memory that Go’s garbage collector scans for pointers. How can it skip the data itself?
 
 LynxDB on S3 · 1
 

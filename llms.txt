@@ -24,6 +24,7 @@ Every page of this site is also Markdown: at its address with `.md` in place of 
 
 ## Blog posts
 
+- [How to cache 4 GiB in Go without making the garbage collector scan it](https://lynxdb.org/blog/go-cache-gc.md): In a LynxDB test, filling a cache with 4 GiB of data added just 350 KiB to the part of memory that Go’s garbage collector scans for pointers. How can it skip the data itself?
 - [When should a log query outlive its process?](https://lynxdb.org/blog/serverless-logs.md): A count over a million events took 165 ms against raw Parquet, 244 ms with remote indexes and 93 ms with local indexes. All three ran in the CLI. The cost of the next investigation depends on which files, indexes and caches survive the first one.
 - [Five S3 reads for a trace, zero on the second pass](https://lynxdb.org/blog/s3-storage.md): A trace lookup over 1,002,000 events took 123.85 ms with empty caches and 0.84 ms warm. The result cache was off. We follow the bytes from the write-ahead log to the five S3 ranges, then measure what a late batch costs after a partition has moved off NVMe.
 - [What lets a trace lookup skip 64 of 65 blocks?](https://lynxdb.org/blog/query-speed.md): One trace lookup read five S3 ranges. A substring search that opened just one more block needed 35. The difference starts with what the predicate can prove before the reader opens a page.
