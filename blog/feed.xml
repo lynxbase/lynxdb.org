@@ -6,7 +6,331 @@
   <link href="https://lynxdb.org/blog/" rel="alternate" type="text/html"/>
   <id>https://lynxdb.org/blog/</id>
   <icon>https://lynxdb.org/assets/brand/lynxdb-icon-night.svg</icon>
-  <updated>2026-12-25T00:00:00Z</updated>
+  <updated>2026-12-29T00:00:00Z</updated>
+  <entry>
+    <title>How to cache 4 GiB in Go without making the garbage collector scan it</title>
+    <link href="https://lynxdb.org/blog/go-cache-gc/" rel="alternate" type="text/html"/>
+    <id>https://lynxdb.org/blog/go-cache-gc/</id>
+    <published>2026-12-29T00:00:00Z</published>
+    <updated>2026-12-29T00:00:00Z</updated>
+    <author><name>Evgenii Orlov</name></author>
+    <category term="Engine"/>
+    <category term="Go"/>
+    <category term="Garbage collection"/>
+    <summary>Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.</summary>
+    <content type="html">&lt;p&gt;A 4 GiB cache holds 16,384 blocks of 256 KiB each. Shrink the blocks to 4 KiB and you can fit 1,048,576 of them. Smaller blocks save bandwidth when a query needs only the first page.&lt;/p&gt;
+&lt;p&gt;Where are you going to keep the million slice headers?&lt;/p&gt;
+&lt;p&gt;In LynxDB, the &lt;a href=&quot;https://lynxdb.org/blog/s3-storage/#where-five-requests-go&quot;&gt;L1 cache holds byte ranges fetched from S3&lt;/a&gt;. A query can borrow a block, inspect it and give it back without copying the contents. The low six bits of the block’s ID tell us where to look inside a 4 MiB slab.&lt;/p&gt;
+&lt;h2 id=&quot;one-allocation-a-million-pointers&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/go-cache-gc/#one-allocation-a-million-pointers&quot;&gt;One allocation, a million pointers&lt;/a&gt;&lt;/h2&gt;
+&lt;p&gt;Start with one large allocation on a 64-bit machine.&lt;/p&gt;
+&lt;figure class=&quot;code&quot; data-lang=&quot;go&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-go&quot;&gt;buf &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;byte&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;&amp;lt;&amp;lt;&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;30&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;p&gt;The standard Go runtime can already skip the entire backing array when looking for pointers. The slice header has a pointer to the array, a length and a capacity. Once the collector reaches the array, it knows from the element type that there are no more pointers to follow. Even if eight consecutive bytes happen to encode a valid heap address, they’re still bytes.&lt;/p&gt;
+&lt;p&gt;You can see the decision in &lt;a href=&quot;https://go.dev/src/runtime/malloc.go&quot;&gt;the runtime allocator&lt;/a&gt;. Look for the call to &lt;code class=&quot;nowrap&quot;&gt;allocLarge&lt;/code&gt; and the test for &lt;code class=&quot;nowrap&quot;&gt;typ.Pointers()&lt;/code&gt;. The runtime calls pointer-free storage &lt;em&gt;noscan&lt;/em&gt;.&lt;/p&gt;
+&lt;p&gt;Now keep one slice per 4 KiB block in a directory.&lt;/p&gt;
+&lt;figure class=&quot;code&quot; data-lang=&quot;go&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-go&quot;&gt;&lt;span class=&quot;token keyword&quot;&gt;const&lt;/span&gt; blockSize &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&amp;lt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;10&lt;/span&gt;
+views &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;byte&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;len&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;buf&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;blockSize&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+&lt;span class=&quot;token keyword&quot;&gt;for&lt;/span&gt; i &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token keyword&quot;&gt;range&lt;/span&gt; views &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+    lo &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; i &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt; blockSize
+    hi &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; lo &lt;span class=&quot;token operator&quot;&gt;+&lt;/span&gt; blockSize
+    views&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;i&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; buf&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;lo&lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt;hi&lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt;hi&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;
+&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;p&gt;No payload bytes moved. Every assignment put a new pointer into the directory’s backing array. On amd64 each entry occupies 24 bytes, eight of which hold a pointer.&lt;/p&gt;
+&lt;div class=&quot;table-wrap&quot;&gt;&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;Block size&lt;/th&gt;
+&lt;th style=&quot;text-align:right&quot;&gt;Entries in 4 GiB&lt;/th&gt;
+&lt;th style=&quot;text-align:right&quot;&gt;Directory size&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;256 KiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;16,384&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;384 KiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;64 KiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;65,536&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;1.5 MiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;4 KiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;1,048,576&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;24 MiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;&lt;/div&gt;
+&lt;p&gt;All those pointers can point into the very same allocation. The collector still has to find the pointers in the directory. It only needs to mark the destination once per collection.&lt;/p&gt;
+&lt;p&gt;An allocation count misses this difference. The directory takes one allocation whether it holds 16,384 entries or a million.&lt;/p&gt;
+&lt;h2 id=&quot;replace-pointers-with-coordinates&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/go-cache-gc/#replace-pointers-with-coordinates&quot;&gt;Replace pointers with coordinates&lt;/a&gt;&lt;/h2&gt;
+&lt;p&gt;To isolate the cost of the directory, I split the payload into 4 MiB chunks called slabs. Both versions keep the same &lt;code class=&quot;nowrap&quot;&gt;[][]byte&lt;/code&gt; of slabs alive. Only the per-block directory changes.&lt;/p&gt;
+&lt;figure class=&quot;code&quot; data-lang=&quot;go&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-go&quot;&gt;&lt;span class=&quot;token comment&quot;&gt;// Three machine words per block in either layout.&lt;/span&gt;
+views &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;byte&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; n&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;  &lt;span class=&quot;token comment&quot;&gt;// pointer, length, capacity&lt;/span&gt;
+coords &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;3&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;int&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; n&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token comment&quot;&gt;// slab number, offset, length&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;figure class=&quot;fig&quot; data-animate=&quot;&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;One million blocks, two directories&lt;/b&gt;&lt;span&gt;4 KiB per block&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-cols&quot;&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Slice headers&lt;/b&gt;&lt;span&gt;Pointer · length · capacity&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;24 bytes per entry&lt;/b&gt;&lt;span&gt;1,048,576 pointers&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;24 MiB scannable&lt;/b&gt;&lt;span&gt;One pointer per slice&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Coordinates&lt;/b&gt;&lt;span&gt;Slab · offset · length&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;24 bytes per entry&lt;/b&gt;&lt;span&gt;Zero pointers&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box is-none&quot;&gt;&lt;b&gt;0 B scannable&lt;/b&gt;&lt;span&gt;Only integers&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Shared slab directory&lt;/b&gt;&lt;span&gt;1,024 slice headers keep 4 GiB of pointer-free storage alive.&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;Both block directories occupy 24 MiB on amd64. Only the slice directory contains pointers. Both designs also keep a separate list of slabs.&lt;/figcaption&gt;
+&lt;/figure&gt;
+&lt;p&gt;The second layout locates a block by indexing into the slab list. All three words are integers. The example deliberately spends 24 bytes per entry even though we could pack the coordinates more tightly. Otherwise we’d be measuring two changes at once.&lt;/p&gt;
+&lt;p&gt;I ran each layout in three fresh processes on Linux/amd64 with Go 1.27.5 and &lt;code class=&quot;nowrap&quot;&gt;GOMAXPROCS=2&lt;/code&gt;. With 4 GiB of payload, I measured the increase in live heap (&lt;code class=&quot;nowrap&quot;&gt;/gc/heap/live:bytes&lt;/code&gt;) and scannable heap (&lt;code class=&quot;nowrap&quot;&gt;/gc/scan/heap:bytes&lt;/code&gt;) over each process’s baseline. The table shows the medians. The &lt;a href=&quot;https://lynxdb.org/blog/go-cache-gc/results.csv&quot;&gt;raw measurements&lt;/a&gt; also include the 256 MiB runs.&lt;/p&gt;
+&lt;div class=&quot;table-wrap&quot;&gt;&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;Block, metric&lt;/th&gt;
+&lt;th style=&quot;text-align:right&quot;&gt;Slices&lt;/th&gt;
+&lt;th style=&quot;text-align:right&quot;&gt;Coordinates&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;256 KiB, live&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;4,096.4 MiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;4,096.4 MiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;256 KiB, scan&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;410.6 KiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;26.7 KiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;4 KiB, live&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;4,120.0 MiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;4,120.0 MiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;4 KiB, scan&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;24,601.1 KiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;26.8 KiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;&lt;/div&gt;
+&lt;figure class=&quot;fig&quot; data-animate=&quot;&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Live heap increase&lt;/b&gt;&lt;span&gt;MiB&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars&quot;&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Slices&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 93.64%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;4,120.0&lt;/b&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Coordinates&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 93.64%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;4,120.0&lt;/b&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i class=&quot;fig-wide&quot; style=&quot;--x: 25%&quot;&gt;1,100&lt;/i&gt;&lt;i class=&quot;fig-wide&quot; style=&quot;--x: 50%&quot;&gt;2,200&lt;/i&gt;&lt;i class=&quot;fig-wide&quot; style=&quot;--x: 75%&quot;&gt;3,300&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;4,400&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Scannable heap increase&lt;/b&gt;&lt;span&gt;KiB&lt;/span&gt;&lt;/div&gt;
+&lt;ol class=&quot;fig-bars&quot;&gt;
+&lt;li class=&quot;fig-bar&quot;&gt;&lt;span&gt;Slices&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 94.62%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;24,601.1&lt;/b&gt;&lt;/li&gt;
+&lt;li class=&quot;fig-bar is-lx&quot;&gt;&lt;span&gt;Coordinates&lt;/span&gt;&lt;span class=&quot;fig-track&quot;&gt;&lt;i style=&quot;--w: 0.10%&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;b&gt;26.8&lt;/b&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;fig-axis&quot; aria-hidden=&quot;true&quot;&gt;&lt;span&gt;&lt;i style=&quot;--x: 0%&quot;&gt;0&lt;/i&gt;&lt;i class=&quot;fig-wide&quot; style=&quot;--x: 25%&quot;&gt;6,500&lt;/i&gt;&lt;i class=&quot;fig-wide&quot; style=&quot;--x: 50%&quot;&gt;13,000&lt;/i&gt;&lt;i class=&quot;fig-wide&quot; style=&quot;--x: 75%&quot;&gt;19,500&lt;/i&gt;&lt;i style=&quot;--x: 100%&quot;&gt;26,000&lt;/i&gt;&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;4 GiB of payload in 4 KiB blocks. Each value is the median of three processes. The 26.8 KiB bar is drawn at the minimum visible width.&lt;/figcaption&gt;
+&lt;/figure&gt;
+&lt;p&gt;For 256 KiB blocks, the difference in scannable heap is &lt;strong&gt;383.9 KiB&lt;/strong&gt;, almost exactly the 384 KiB we predicted for 16,384 slice headers.&lt;/p&gt;
+&lt;p&gt;The 4 KiB case explains a subtlety in &lt;a href=&quot;https://pkg.go.dev/runtime/metrics#hdr-Supported_metrics&quot;&gt;Go’s runtime metrics&lt;/a&gt;. A million pointers occupy 8 MiB. Why did the metric move by roughly 24 MiB? &lt;code class=&quot;nowrap&quot;&gt;/gc/scan/heap:bytes&lt;/code&gt; reports the extent of scannable heap space. The pointer in each slice header makes the array scannable almost to its end. The runtime has type information to distinguish pointers from lengths and capacities.&lt;/p&gt;
+&lt;p&gt;The remaining 27 KiB makes sense too. We kept 1,024 slab headers in both versions. Those alone account for 24 KiB before allocator rounding and other process-wide changes.&lt;/p&gt;
+&lt;h2 id=&quot;how-lynxdb-decodes-slot-id-467&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/go-cache-gc/#how-lynxdb-decodes-slot-id-467&quot;&gt;How LynxDB decodes slot ID 467&lt;/a&gt;&lt;/h2&gt;
+&lt;p&gt;LynxDB can encode a block’s coordinates in a single integer. A slab is exactly 4 MiB and the smallest slot is 64 KiB. That gives us 64 possible starting positions, so the position fits in six bits.&lt;/p&gt;
+&lt;p&gt;Each of the cache’s 64 shards has its own slab directory. Within a shard, a hash bucket holds a hash and a 32-bit ID. This example combines the write and read paths and omits locking and key checks.&lt;/p&gt;
+&lt;figure class=&quot;code&quot; data-lang=&quot;go&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-go&quot;&gt;id &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;uint32&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;p&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&amp;lt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;6&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;|&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;uint32&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;slot&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+
+&lt;span class=&quot;token comment&quot;&gt;// Decode the ID on lookup.&lt;/span&gt;
+page &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; id &lt;span class=&quot;token operator&quot;&gt;&gt;&gt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;6&lt;/span&gt;
+position &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; id &lt;span class=&quot;token operator&quot;&gt;&amp;amp;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;63&lt;/span&gt;
+meta &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;&amp;amp;&lt;/span&gt;s&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;metaPages&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;page&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;position&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;
+off &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;int&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;position&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&amp;lt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;16&lt;/span&gt;
+end &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; off &lt;span class=&quot;token operator&quot;&gt;+&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;int&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;meta&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;dataLen&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+view &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; s&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;slabBufs&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;page&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;off&lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt;end&lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt;end&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;p&gt;Take ID 467. Shifting right by six gives slab 7. Masking with 63 gives slot 19. Multiply 19 by 65,536 and the first byte sits at offset 1,245,184. A metadata block can start there. A 256 KiB data block needs a whole frame, so it starts at a multiple of four slots.&lt;/p&gt;
+&lt;figure class=&quot;fig&quot; data-animate=&quot;&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Decode slot ID 467&lt;/b&gt;&lt;span&gt;467 = 7 × 64 + 19&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-cols&quot;&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Slab number&lt;/b&gt;&lt;span&gt;467 &amp;gt;&amp;gt; 6&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Slab 7&lt;/b&gt;&lt;span&gt;4 MiB of bytes&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Slot number&lt;/b&gt;&lt;span&gt;467 &amp;amp; 63&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Slot 19&lt;/b&gt;&lt;span&gt;19 × 64 KiB&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-group&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;Inside slab 7&lt;/b&gt;&lt;span&gt;offset 1,245,184 B&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-strip is-dense&quot; aria-hidden=&quot;true&quot; style=&quot;--cols:64&quot;&gt;&lt;div class=&quot;fig-blocks&quot;&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;ul class=&quot;fig-legend is-row&quot;&gt;&lt;li&gt;&lt;i class=&quot;is-read&quot;&gt;&lt;/i&gt;Selected slot&lt;/li&gt;&lt;li&gt;&lt;i class=&quot;is-skip&quot;&gt;&lt;/i&gt;Other slots&lt;/li&gt;&lt;/ul&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;Each square represents 64 KiB. Slot 19 is the twentieth square because numbering starts at zero.&lt;/figcaption&gt;
+&lt;/figure&gt;
+&lt;p&gt;Notice the last &lt;code class=&quot;nowrap&quot;&gt;end&lt;/code&gt; in the slice expression. It caps the view at the end of the block. Appending a byte forces Go to allocate a new backing array instead of overwriting the next slot. A caller can still write through the slice, so readers must treat the contents as read-only.&lt;/p&gt;
+&lt;p&gt;The same design carries over to the bookkeeping. Each slot has a 64-byte record containing a value-type block key, a hash, a pin count, a frequency counter, a length, a generation and state flags. A page of 64 records takes 4 KiB and contains zero Go pointers. The shard keeps a pointer to that page.&lt;/p&gt;
+&lt;p&gt;That’s a useful place to look during code review. Adding a single &lt;code class=&quot;nowrap&quot;&gt;string&lt;/code&gt; field for debugging would give every record a pointer, even if the field were usually empty. A size assertion catches a larger record. It can miss a pointer that replaces an equally sized integer.&lt;/p&gt;
+&lt;h2 id=&quot;a-slice-can-stay-alive-and-still-be-wrong&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/go-cache-gc/#a-slice-can-stay-alive-and-still-be-wrong&quot;&gt;A slice can stay alive and still be wrong&lt;/a&gt;&lt;/h2&gt;
+&lt;p&gt;Imagine a reader borrows slot 19 and hands the slice to a decoder. Meanwhile, the cache evicts that entry and fills slot 19 with another object. The decoder still holds a perfectly valid Go pointer. It’s reading somebody else’s data.&lt;/p&gt;
+&lt;p&gt;The GC can keep the slab alive. Only the cache knows when it’s safe to reuse the slot.&lt;/p&gt;
+&lt;p&gt;On a hit, &lt;code class=&quot;nowrap&quot;&gt;L1Cache.Get&lt;/code&gt; takes a read lock on the relevant lane, checks the full key and slot state, then increments the pin count &lt;strong&gt;before&lt;/strong&gt; dropping the lock. The returned handle owns that pin.&lt;/p&gt;
+&lt;figure class=&quot;code&quot; data-lang=&quot;go&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-go&quot;&gt;h&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; ok &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; cache&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Get&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;key&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+&lt;span class=&quot;token keyword&quot;&gt;if&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;!&lt;/span&gt;ok &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+    &lt;span class=&quot;token keyword&quot;&gt;return&lt;/span&gt; errMiss
+&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+&lt;span class=&quot;token keyword&quot;&gt;defer&lt;/span&gt; h&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Release&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+&lt;span class=&quot;token keyword&quot;&gt;return&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;decodeIntoOwnedResult&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;h&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;Data&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;figure class=&quot;fig&quot; data-animate=&quot;&quot;&gt;
+&lt;div class=&quot;fig-panel&quot;&gt;
+&lt;div class=&quot;fig-head&quot;&gt;&lt;b&gt;What protects a borrowed block?&lt;/b&gt;&lt;span&gt;One reader, one eviction&lt;/span&gt;&lt;/div&gt;
+&lt;div class=&quot;fig-cols&quot;&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Pin under the lock&lt;/b&gt;&lt;span&gt;Check key and state&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Increment pin count&lt;/b&gt;&lt;span&gt;Then unlock&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Reuse is blocked&lt;/b&gt;&lt;span&gt;Reader holds a pin&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Decode and release&lt;/b&gt;&lt;span&gt;Reuse is safe&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;fig-ladder&quot; style=&quot;--ladder:minmax(0,1fr)&quot;&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Unlock too early&lt;/b&gt;&lt;span&gt;Check key and state&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Unlock first&lt;/b&gt;&lt;span&gt;No reader pin yet&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box&quot;&gt;&lt;b&gt;Slot can be reused&lt;/b&gt;&lt;span&gt;New bytes at the same address&lt;/span&gt;&lt;/div&gt;
+&lt;span class=&quot;fig-arrow fig-arrow--down&quot;&gt;&lt;/span&gt;
+&lt;div class=&quot;fig-box is-none&quot;&gt;&lt;b&gt;Pin arrives too late&lt;/b&gt;&lt;span&gt;Wrong block&lt;/span&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;/div&gt;
+&lt;figcaption&gt;The first path shows LynxDB’s ordering. The second shows a possible race if we moved the increment outside the lock.&lt;/figcaption&gt;
+&lt;/figure&gt;
+&lt;p&gt;Unlocking before pinning would let an eviction slip between the two operations. The decoder also has to finish using the bytes before &lt;code class=&quot;nowrap&quot;&gt;Release&lt;/code&gt; runs. If it returns a subslice of &lt;code class=&quot;nowrap&quot;&gt;h.Data&lt;/code&gt;, the caller gets an unprotected view. For an asynchronous reader, acquire an independent handle with &lt;code class=&quot;nowrap&quot;&gt;Retain&lt;/code&gt; while the first one is valid, or copy the bytes you need.&lt;/p&gt;
+&lt;h2 id=&quot;what-the-350-kib-result-measures&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/go-cache-gc/#what-the-350-kib-result-measures&quot;&gt;What the 350 KiB result measures&lt;/a&gt;&lt;/h2&gt;
+&lt;p&gt;The &lt;a href=&quot;https://github.com/lynxbase/lynxdb/pull/443&quot;&gt;original LynxDB test report&lt;/a&gt; recorded these process-wide deltas on an Apple M5 Pro with 48 GiB of RAM, running Go 1.27.5 on macOS/arm64.&lt;/p&gt;
+&lt;div class=&quot;table-wrap&quot;&gt;&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;L1 slabs&lt;/th&gt;
+&lt;th style=&quot;text-align:right&quot;&gt;Blocks&lt;/th&gt;
+&lt;th style=&quot;text-align:right&quot;&gt;Scannable heap&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;512 MiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;5,120&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;314 KiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;4 GiB&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;47,104&lt;/td&gt;
+&lt;td style=&quot;text-align:right&quot;&gt;350 KiB&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;&lt;/div&gt;
+&lt;p&gt;The larger test fills each shard with ten slabs of 64 KiB index blocks and six slabs of 256 KiB columnar blocks. Across 64 shards that’s 40,960 index blocks plus 6,144 data blocks. The test checks the slab byte count, starts 32 goroutines repeatedly pinning index blocks and forces five collections.&lt;/p&gt;
+&lt;p&gt;The smaller test uses a different block mix. Subtracting the two results gives 36 KiB, but extrapolating that difference to a 64 GiB cache would be a guess. And the 27 KiB from our directory experiment leaves out the production cache’s shards, locks, eviction queues and readers.&lt;/p&gt;
+&lt;p&gt;To run the larger regression test from the LynxDB repository, use an isolated host with at least 24 GiB of physical memory. The test skips under the race detector and in short mode.&lt;/p&gt;
+&lt;figure class=&quot;code code--term&quot; data-lang=&quot;shell&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;svg class=&quot;code__dots&quot; viewBox=&quot;0 0 46 10&quot; aria-hidden=&quot;true&quot;&gt;&lt;circle cx=&quot;5&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;circle cx=&quot;23&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;circle cx=&quot;41&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;/svg&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-shell&quot;&gt;&lt;span class=&quot;token assign-left variable&quot;&gt;LYNXDB_TEST_4GIB&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;1&lt;/span&gt; go &lt;span class=&quot;token builtin class-name&quot;&gt;test&lt;/span&gt; ./pkg/objstore/cache &lt;span class=&quot;token parameter variable&quot;&gt;-count&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;1&lt;/span&gt; &lt;span class=&quot;token parameter variable&quot;&gt;-v&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;&#92;&lt;/span&gt;
+  &lt;span class=&quot;token parameter variable&quot;&gt;-run&lt;/span&gt; &lt;span class=&quot;token string&quot;&gt;&#39;^TestL1GCScanAndSTW4GiBUnder32ConcurrentQueries$&#39;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;p&gt;Check the verbose output for &lt;code class=&quot;nowrap&quot;&gt;SKIP&lt;/code&gt;. The test allows up to 2 MiB of additional scannable heap. The 350 KiB figure is one observed result.&lt;/p&gt;
+&lt;h2 id=&quot;try-it-with-256-mib-first&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/go-cache-gc/#try-it-with-256-mib-first&quot;&gt;Try it with 256 MiB first&lt;/a&gt;&lt;/h2&gt;
+&lt;p&gt;Save this program as &lt;code class=&quot;nowrap&quot;&gt;scan.go&lt;/code&gt;. It uses only the Go standard library and writes to every 4 KiB of payload.&lt;/p&gt;
+&lt;figure class=&quot;code&quot; data-lang=&quot;go&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-go&quot;&gt;&lt;span class=&quot;token keyword&quot;&gt;package&lt;/span&gt; main
+
+&lt;span class=&quot;token keyword&quot;&gt;import&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;
+	&lt;span class=&quot;token string&quot;&gt;&quot;flag&quot;&lt;/span&gt;
+	&lt;span class=&quot;token string&quot;&gt;&quot;fmt&quot;&lt;/span&gt;
+	&lt;span class=&quot;token string&quot;&gt;&quot;runtime&quot;&lt;/span&gt;
+	&lt;span class=&quot;token string&quot;&gt;&quot;runtime/metrics&quot;&lt;/span&gt;
+&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+
+&lt;span class=&quot;token keyword&quot;&gt;func&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;sample&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;int64&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token builtin&quot;&gt;int64&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+	s &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;metrics&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;Sample&lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+		&lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;Name&lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt; &lt;span class=&quot;token string&quot;&gt;&quot;/gc/heap/live:bytes&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt;
+		&lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;Name&lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt; &lt;span class=&quot;token string&quot;&gt;&quot;/gc/scan/heap:bytes&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt;
+	&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+	runtime&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;GC&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	runtime&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;GC&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	metrics&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Read&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;s&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	&lt;span class=&quot;token keyword&quot;&gt;return&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;int64&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;s&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;0&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;Value&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Uint64&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;int64&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;s&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;1&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;Value&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Uint64&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+
+&lt;span class=&quot;token keyword&quot;&gt;func&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;main&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+	mib &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; flag&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Int&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token string&quot;&gt;&quot;mib&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;256&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token string&quot;&gt;&quot;payload MiB, multiple of 4&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	kib &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; flag&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Int&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token string&quot;&gt;&quot;kib&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token string&quot;&gt;&quot;block KiB, divisor of 4096&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	views &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; flag&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Bool&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token string&quot;&gt;&quot;views&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token boolean&quot;&gt;false&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token string&quot;&gt;&quot;store slice headers instead of integer triples&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	flag&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Parse&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	&lt;span class=&quot;token keyword&quot;&gt;if&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;mib &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;||&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;mib &lt;span class=&quot;token operator&quot;&gt;&gt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4096&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;||&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;mib&lt;span class=&quot;token operator&quot;&gt;%&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;!=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;0&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;||&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;kib &lt;span class=&quot;token operator&quot;&gt;&amp;lt;=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;0&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;||&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4096&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;%&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;kib &lt;span class=&quot;token operator&quot;&gt;!=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;0&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+		&lt;span class=&quot;token function&quot;&gt;panic&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token string&quot;&gt;&quot;use 4..4096 MiB in multiples of 4 and a positive divisor of 4096 KiB&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+	&lt;span class=&quot;token keyword&quot;&gt;const&lt;/span&gt; slab &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&amp;lt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;20&lt;/span&gt;
+	size &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;kib &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&amp;lt;&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;10&lt;/span&gt;
+	n &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;mib &lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;slab &lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt; size&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	&lt;span class=&quot;token function&quot;&gt;sample&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	l0&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; s0 &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;sample&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	pool &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;byte&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;mib&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;4&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	&lt;span class=&quot;token keyword&quot;&gt;for&lt;/span&gt; p &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token keyword&quot;&gt;range&lt;/span&gt; pool &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+		pool&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;p&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;byte&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; slab&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+		&lt;span class=&quot;token keyword&quot;&gt;for&lt;/span&gt; i &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;0&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;;&lt;/span&gt; i &lt;span class=&quot;token operator&quot;&gt;&amp;lt;&lt;/span&gt; slab&lt;span class=&quot;token punctuation&quot;&gt;;&lt;/span&gt; i &lt;span class=&quot;token operator&quot;&gt;+=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;4096&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+			pool&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;p&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;i&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; &lt;span class=&quot;token number&quot;&gt;1&lt;/span&gt;
+		&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+	&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+	&lt;span class=&quot;token keyword&quot;&gt;var&lt;/span&gt; index any
+	&lt;span class=&quot;token keyword&quot;&gt;if&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;views &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+		v &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;byte&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; n&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+		&lt;span class=&quot;token keyword&quot;&gt;for&lt;/span&gt; i &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token keyword&quot;&gt;range&lt;/span&gt; v &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+			p&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; off &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; i&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;slab&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;size&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; i&lt;span class=&quot;token operator&quot;&gt;%&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;slab&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;size&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;size
+			v&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;i&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; pool&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;p&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;off &lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt; off&lt;span class=&quot;token operator&quot;&gt;+&lt;/span&gt;size &lt;span class=&quot;token punctuation&quot;&gt;:&lt;/span&gt; off&lt;span class=&quot;token operator&quot;&gt;+&lt;/span&gt;size&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;
+		&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+		index &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; v
+	&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt; &lt;span class=&quot;token keyword&quot;&gt;else&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+		v &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;make&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;3&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;int&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; n&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+		&lt;span class=&quot;token keyword&quot;&gt;for&lt;/span&gt; i &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token keyword&quot;&gt;range&lt;/span&gt; v &lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;
+			p&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; off &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; i&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;slab&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;size&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; i&lt;span class=&quot;token operator&quot;&gt;%&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;slab&lt;span class=&quot;token operator&quot;&gt;/&lt;/span&gt;size&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;&lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;size
+			v&lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;i&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; &lt;span class=&quot;token punctuation&quot;&gt;[&lt;/span&gt;&lt;span class=&quot;token number&quot;&gt;3&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;]&lt;/span&gt;&lt;span class=&quot;token builtin&quot;&gt;int&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;{&lt;/span&gt;p&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; off&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; size&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+		&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+		index &lt;span class=&quot;token operator&quot;&gt;=&lt;/span&gt; v
+	&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;
+	l1&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; s1 &lt;span class=&quot;token operator&quot;&gt;:=&lt;/span&gt; &lt;span class=&quot;token function&quot;&gt;sample&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	runtime&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;KeepAlive&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;pool&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	runtime&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;KeepAlive&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;index&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+	fmt&lt;span class=&quot;token punctuation&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;token function&quot;&gt;Printf&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;token string&quot;&gt;&quot;%d,%d,%t,%d,%d,%d&#92;n&quot;&lt;/span&gt;&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;mib&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;kib&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;token operator&quot;&gt;*&lt;/span&gt;views&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; n&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; l1&lt;span class=&quot;token operator&quot;&gt;-&lt;/span&gt;l0&lt;span class=&quot;token punctuation&quot;&gt;,&lt;/span&gt; s1&lt;span class=&quot;token operator&quot;&gt;-&lt;/span&gt;s0&lt;span class=&quot;token punctuation&quot;&gt;)&lt;/span&gt;
+&lt;span class=&quot;token punctuation&quot;&gt;}&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;p&gt;The two &lt;code class=&quot;nowrap&quot;&gt;KeepAlive&lt;/code&gt; calls keep the slabs and directory reachable through the final collections. Otherwise the compiler could mark the directory dead before we measure it.&lt;/p&gt;
+&lt;p&gt;Run each layout in a separate process so the first directory can’t affect the second measurement. Here’s one run with Go 1.27.5 on macOS/arm64.&lt;/p&gt;
+&lt;figure class=&quot;code code--term&quot; data-lang=&quot;console&quot;&gt;&lt;div class=&quot;code__bar&quot;&gt;&lt;svg class=&quot;code__dots&quot; viewBox=&quot;0 0 46 10&quot; aria-hidden=&quot;true&quot;&gt;&lt;circle cx=&quot;5&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;circle cx=&quot;23&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;circle cx=&quot;41&quot; cy=&quot;5&quot; r=&quot;5&quot;&gt;&lt;/circle&gt;&lt;/svg&gt;&lt;/div&gt;&lt;pre class=&quot;code__pre&quot; tabindex=&quot;0&quot;&gt;&lt;code class=&quot;language-console&quot;&gt;&lt;span class=&quot;t-p&quot;&gt;$&lt;/span&gt; &lt;span class=&quot;t-cmd&quot;&gt;&lt;span class=&quot;t-c&quot;&gt;go&lt;/span&gt; build -o scan scan.go&lt;/span&gt;
+&lt;span class=&quot;t-p&quot;&gt;$&lt;/span&gt; &lt;span class=&quot;t-cmd&quot;&gt;GOMAXPROCS=2 ./scan -views=true&lt;/span&gt;
+256,4,true,65536,270010112,1574568
+&lt;span class=&quot;t-p&quot;&gt;$&lt;/span&gt; &lt;span class=&quot;t-cmd&quot;&gt;GOMAXPROCS=2 ./scan -views=false&lt;/span&gt;
+256,4,false,65536,270010112,1792&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;
+&lt;p&gt;The columns are payload MiB, block KiB, whether the directory holds slices, block count, change in live bytes and change in scannable bytes. In this run the live heap grew by exactly the same amount in both processes. The last column differs by 1,572,776 bytes, about 1.5 MiB for 65,536 slice headers.&lt;/p&gt;
+&lt;p&gt;To reproduce the larger rows, add &lt;code class=&quot;nowrap&quot;&gt;-mib 4096 -kib 4&lt;/code&gt; or &lt;code class=&quot;nowrap&quot;&gt;-mib 4096 -kib 256&lt;/code&gt; to both runs on a machine with ample free memory.&lt;/p&gt;
+&lt;h2 id=&quot;when-i-d-keep-the-slice-headers&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;heading-link&quot; href=&quot;https://lynxdb.org/blog/go-cache-gc/#when-i-d-keep-the-slice-headers&quot;&gt;When I’d keep the slice headers&lt;/a&gt;&lt;/h2&gt;
+&lt;p&gt;If my cache only held 16,384 large blocks, I’d happily spend 384 KiB on a directory of slices until a profile gave me a reason to do otherwise. For a database that already needs fixed slots for eviction and pinning, the integer ID earns its keep twice. It identifies the slot and keeps the directory pointer-free.&lt;/p&gt;
+&lt;p&gt;There’s still a 4 GiB bill to pay. The slabs count toward live heap and the runtime’s memory limit. With little headroom under &lt;code class=&quot;nowrap&quot;&gt;GOMEMLIMIT&lt;/code&gt;, frequent collections can consume CPU while reclaiming very little. &lt;a href=&quot;https://go.dev/doc/gc-guide&quot;&gt;Go’s GC guide&lt;/a&gt; explains how heap growth and the memory limit interact.&lt;/p&gt;
+&lt;p&gt;Before changing a cache, I’d hold its byte budget constant and halve the block size. Watch live heap and scannable heap separately. If the second grows with the entry count, inspect the directory. Then measure GC CPU and query latency under the same workload. Those last two measurements tell you whether the change was worth shipping.&lt;/p&gt;
+</content>
+  </entry>
   <entry>
     <title>Five S3 reads for a trace, zero on the second pass</title>
     <link href="https://lynxdb.org/blog/s3-storage/" rel="alternate" type="text/html"/>

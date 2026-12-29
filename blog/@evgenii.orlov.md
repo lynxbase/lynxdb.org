@@ -2,9 +2,17 @@ Source: https://lynxdb.org/blog/@evgenii.orlov/
 
 # Evgenii Orlov
 
-@evgenii.orlov · 7 articles
+@evgenii.orlov · 8 articles
 
 [evgenii@lynxdb.org](mailto:evgenii@lynxdb.org)
+
+Engine
+
+29 December 2026 · 8 min read
+
+## [How to cache 4 GiB in Go without making the garbage collector scan it](https://lynxdb.org/blog/go-cache-gc/)
+
+Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.
 
 LynxDB on S3 · 1
 

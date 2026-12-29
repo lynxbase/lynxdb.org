@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-type="software" data-radius="sharp" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to cache 4 GiB in Go without making the garbage collector scan it · LynxDB blog</title>
+<meta name="description" content="Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://lynxdb.org/blog/go-cache-gc/">
+<link rel="alternate" type="text/markdown" href="https://lynxdb.org/blog/go-cache-gc.md">
+<link rel="describedby" href="/llms.txt">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="LynxDB">
+<meta property="og:title" content="How to cache 4 GiB in Go without making the garbage collector scan it">
+<meta property="og:description" content="Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.">
+<meta property="og:url" content="https://lynxdb.org/blog/go-cache-gc/">
+<meta property="og:image" content="https://lynxdb.org/blog/go-cache-gc/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="article:published_time" content="2026-12-29">
+<meta property="article:tag" content="Engine">
+<meta property="article:tag" content="Go">
+<meta property="article:tag" content="Garbage collection">
+<script type="application/ld+json">{"@context":"https://schema.org","url":"https://lynxdb.org/blog/go-cache-gc/","inLanguage":"en","publisher":{"@id":"https://lynxdb.org/#organization"},"@type":"BlogPosting","@id":"https://lynxdb.org/blog/go-cache-gc/#article","mainEntityOfPage":"https://lynxdb.org/blog/go-cache-gc/","headline":"How to cache 4 GiB in Go without making the garbage collector scan it","description":"Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.","datePublished":"2026-12-29","author":[{"@type":"Person","name":"Evgenii Orlov","url":"https://lynxdb.org/blog/@evgenii.orlov/"}],"keywords":["Engine","Go","Garbage collection"],"isPartOf":{"@id":"https://lynxdb.org/blog/#blog"},"image":"https://lynxdb.org/blog/go-cache-gc/cover.png"}</script>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/assets/brand/lynxdb-favicon-dark.svg" sizes="any" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<meta name="theme-color" content="#07080f">
+<link rel="alternate" type="application/atom+xml" title="LynxDB blog" href="../feed.xml">
+<link rel="preload" href="../../fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/system.css">
+<link rel="stylesheet" href="../../assets/motion/motion.css">
+<script src="../../consent.js"></script>
+<link rel="stylesheet" href="../../site.css">
+<link rel="stylesheet" href="../../dark.css">
+<link rel="stylesheet" href="../blog.css">
+
+
+</head>
+<body class="blog-page">
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#content">Skip to content</a>
+    <a class="nav__logo brand" href="../../"><img class="brand__mark" src="../../assets/brand/lynxdb-mark-paper.svg" alt="" width="22" height="30">LynxDB</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="../../#benchmark">Benchmarks</a></div>
+      <div class="nav__item"><a class="nav__link" href="../../#ingest">S3 indexing</a></div>
+      <div class="nav__item">
+        <a class="nav__link" href="https://docs.lynxdb.org/">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Start</p>
+              <a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start<span>Run a first query</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/pipe-mode">Pipe mode<span>Query files without a server</span></a>
+              <a href="https://docs.lynxdb.org/docs/getting-started/server-mode">Server mode<span>Keep logs on disk</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Reference</p>
+              <a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide<span>Commands and functions</span></a>
+              <a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data<span>Shippers, API and syslog</span></a>
+              <a href="https://docs.lynxdb.org/docs/api/overview">REST API<span>Query and ingest over HTTP</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="../" aria-current="true">Blog</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="../../#install">Install LynxDB<svg class="download" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg></a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+
+<main id="content" class="blog-main">
+<div class="wrap post">
+  <header class="post__head">
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="../">Blog</a><span class="crumbs__sep" aria-hidden="true">/</span><span>Engine</span></nav>
+    <h1 class="post__title">How to cache 4 GiB in Go without making the garbage collector scan it</h1>
+    <p class="post-meta"><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+<span class="post-meta__sep" aria-hidden="true"></span><time datetime="2026-12-29">29 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span><span>8 min read</span></p>
+  </header>
+  <p class="post__lead">Filling LynxDB’s 4 GiB cache with 47,104 blocks added 350 KiB to Go’s scannable heap. The cache locates each block with a 32-bit slot ID.</p>
+  <div class="spectrum" aria-hidden="true"></div>
+  <details class="toc toc--inline">
+    <summary>On this page</summary>
+    <nav aria-label="On this page"><ol class="toc__list"><li><a href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></li><li><a href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></li><li><a href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></li><li><a href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></li><li><a href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></li><li><a href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></li><li><a href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></li></ol></nav>
+  </details>
+  <aside class="post__rail">
+    <nav class="toc toc--rail" aria-labelledby="toc-title"><p class="toc__title" id="toc-title">On this page</p><ol class="toc__list"><li><a href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></li><li><a href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></li><li><a href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></li><li><a href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></li><li><a href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></li><li><a href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></li><li><a href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></li></ol></nav>
+  </aside>
+  <article class="prose">
+<p>A 4 GiB cache holds 16,384 blocks of 256 KiB each. Shrink the blocks to 4 KiB and you can fit 1,048,576 of them. Smaller blocks save bandwidth when a query needs only the first page.</p>
+<p>Where are you going to keep the million slice headers?</p>
+<p>In LynxDB, the <a href="/blog/s3-storage/#where-five-requests-go">L1 cache holds byte ranges fetched from S3</a>. A query can borrow a block, inspect it and give it back without copying the contents. The low six bits of the block’s ID tell us where to look inside a 4 MiB slab.</p>
+<h2 id="one-allocation-a-million-pointers" tabindex="-1"><a class="heading-link" href="#one-allocation-a-million-pointers">One allocation, a million pointers</a></h2>
+<p>Start with one large allocation on a 64-bit machine.</p>
+<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go">buf <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> <span class="token number">4</span><span class="token operator">&lt;&lt;</span><span class="token number">30</span><span class="token punctuation">)</span></code></pre></figure>
+<p>The standard Go runtime can already skip the entire backing array when looking for pointers. The slice header has a pointer to the array, a length and a capacity. Once the collector reaches the array, it knows from the element type that there are no more pointers to follow. Even if eight consecutive bytes happen to encode a valid heap address, they’re still bytes.</p>
+<p>You can see the decision in <a href="https://go.dev/src/runtime/malloc.go">the runtime allocator</a>. Look for the call to <code class="nowrap">allocLarge</code> and the test for <code class="nowrap">typ.Pointers()</code>. The runtime calls pointer-free storage <em>noscan</em>.</p>
+<p>Now keep one slice per 4 KiB block in a directory.</p>
+<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go"><span class="token keyword">const</span> blockSize <span class="token operator">=</span> <span class="token number">4</span> <span class="token operator">&lt;&lt;</span> <span class="token number">10</span>
+views <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> <span class="token function">len</span><span class="token punctuation">(</span>buf<span class="token punctuation">)</span><span class="token operator">/</span>blockSize<span class="token punctuation">)</span>
+<span class="token keyword">for</span> i <span class="token operator">:=</span> <span class="token keyword">range</span> views <span class="token punctuation">{</span>
+    lo <span class="token operator">:=</span> i <span class="token operator">*</span> blockSize
+    hi <span class="token operator">:=</span> lo <span class="token operator">+</span> blockSize
+    views<span class="token punctuation">[</span>i<span class="token punctuation">]</span> <span class="token operator">=</span> buf<span class="token punctuation">[</span>lo<span class="token punctuation">:</span>hi<span class="token punctuation">:</span>hi<span class="token punctuation">]</span>
+<span class="token punctuation">}</span></code></pre></figure>
+<p>No payload bytes moved. Every assignment put a new pointer into the directory’s backing array. On amd64 each entry occupies 24 bytes, eight of which hold a pointer.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Block size</th>
+<th style="text-align:right">Entries in 4 GiB</th>
+<th style="text-align:right">Directory size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>256 KiB</td>
+<td style="text-align:right">16,384</td>
+<td style="text-align:right">384 KiB</td>
+</tr>
+<tr>
+<td>64 KiB</td>
+<td style="text-align:right">65,536</td>
+<td style="text-align:right">1.5 MiB</td>
+</tr>
+<tr>
+<td>4 KiB</td>
+<td style="text-align:right">1,048,576</td>
+<td style="text-align:right">24 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>All those pointers can point into the very same allocation. The collector still has to find the pointers in the directory. It only needs to mark the destination once per collection.</p>
+<p>An allocation count misses this difference. The directory takes one allocation whether it holds 16,384 entries or a million.</p>
+<h2 id="replace-pointers-with-coordinates" tabindex="-1"><a class="heading-link" href="#replace-pointers-with-coordinates">Replace pointers with coordinates</a></h2>
+<p>To isolate the cost of the directory, I split the payload into 4 MiB chunks called slabs. Both versions keep the same <code class="nowrap">[][]byte</code> of slabs alive. Only the per-block directory changes.</p>
+<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go"><span class="token comment">// Three machine words per block in either layout.</span>
+views <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> n<span class="token punctuation">)</span>  <span class="token comment">// pointer, length, capacity</span>
+coords <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token number">3</span><span class="token punctuation">]</span><span class="token builtin">int</span><span class="token punctuation">,</span> n<span class="token punctuation">)</span> <span class="token comment">// slab number, offset, length</span></code></pre></figure>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-head"><b>One million blocks, two directories</b><span>4 KiB per block</span></div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Slice headers</b><span>Pointer · length · capacity</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>24 bytes per entry</b><span>1,048,576 pointers</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>24 MiB scannable</b><span>One pointer per slice</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Coordinates</b><span>Slab · offset · length</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>24 bytes per entry</b><span>Zero pointers</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box is-none"><b>0 B scannable</b><span>Only integers</span></div>
+</div>
+</div>
+<div class="fig-box"><b>Shared slab directory</b><span>1,024 slice headers keep 4 GiB of pointer-free storage alive.</span></div>
+</div>
+<figcaption>Both block directories occupy 24 MiB on amd64. Only the slice directory contains pointers. Both designs also keep a separate list of slabs.</figcaption>
+</figure>
+<p>The second layout locates a block by indexing into the slab list. All three words are integers. The example deliberately spends 24 bytes per entry even though we could pack the coordinates more tightly. Otherwise we’d be measuring two changes at once.</p>
+<p>I ran each layout in three fresh processes on Linux/amd64 with Go 1.27.5 and <code class="nowrap">GOMAXPROCS=2</code>. With 4 GiB of payload, I measured the increase in live heap (<code class="nowrap">/gc/heap/live:bytes</code>) and scannable heap (<code class="nowrap">/gc/scan/heap:bytes</code>) over each process’s baseline. The table shows the medians. The <a href="results.csv">raw measurements</a> also include the 256 MiB runs.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Block, metric</th>
+<th style="text-align:right">Slices</th>
+<th style="text-align:right">Coordinates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>256 KiB, live</td>
+<td style="text-align:right">4,096.4 MiB</td>
+<td style="text-align:right">4,096.4 MiB</td>
+</tr>
+<tr>
+<td>256 KiB, scan</td>
+<td style="text-align:right">410.6 KiB</td>
+<td style="text-align:right">26.7 KiB</td>
+</tr>
+<tr>
+<td>4 KiB, live</td>
+<td style="text-align:right">4,120.0 MiB</td>
+<td style="text-align:right">4,120.0 MiB</td>
+</tr>
+<tr>
+<td>4 KiB, scan</td>
+<td style="text-align:right">24,601.1 KiB</td>
+<td style="text-align:right">26.8 KiB</td>
+</tr>
+</tbody>
+</table></div>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-group">
+<div class="fig-head"><b>Live heap increase</b><span>MiB</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Slices</span><span class="fig-track"><i style="--w: 93.64%"></i></span><b>4,120.0</b></li>
+<li class="fig-bar is-lx"><span>Coordinates</span><span class="fig-track"><i style="--w: 93.64%"></i></span><b>4,120.0</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i class="fig-wide" style="--x: 25%">1,100</i><i class="fig-wide" style="--x: 50%">2,200</i><i class="fig-wide" style="--x: 75%">3,300</i><i style="--x: 100%">4,400</i></span></div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Scannable heap increase</b><span>KiB</span></div>
+<ol class="fig-bars">
+<li class="fig-bar"><span>Slices</span><span class="fig-track"><i style="--w: 94.62%"></i></span><b>24,601.1</b></li>
+<li class="fig-bar is-lx"><span>Coordinates</span><span class="fig-track"><i style="--w: 0.10%"></i></span><b>26.8</b></li>
+</ol>
+<div class="fig-axis" aria-hidden="true"><span><i style="--x: 0%">0</i><i class="fig-wide" style="--x: 25%">6,500</i><i class="fig-wide" style="--x: 50%">13,000</i><i class="fig-wide" style="--x: 75%">19,500</i><i style="--x: 100%">26,000</i></span></div>
+</div>
+</div>
+<figcaption>4 GiB of payload in 4 KiB blocks. Each value is the median of three processes. The 26.8 KiB bar is drawn at the minimum visible width.</figcaption>
+</figure>
+<p>For 256 KiB blocks, the difference in scannable heap is <strong>383.9 KiB</strong>, almost exactly the 384 KiB we predicted for 16,384 slice headers.</p>
+<p>The 4 KiB case explains a subtlety in <a href="https://pkg.go.dev/runtime/metrics#hdr-Supported_metrics">Go’s runtime metrics</a>. A million pointers occupy 8 MiB. Why did the metric move by roughly 24 MiB? <code class="nowrap">/gc/scan/heap:bytes</code> reports the extent of scannable heap space. The pointer in each slice header makes the array scannable almost to its end. The runtime has type information to distinguish pointers from lengths and capacities.</p>
+<p>The remaining 27 KiB makes sense too. We kept 1,024 slab headers in both versions. Those alone account for 24 KiB before allocator rounding and other process-wide changes.</p>
+<h2 id="how-lynxdb-decodes-slot-id-467" tabindex="-1"><a class="heading-link" href="#how-lynxdb-decodes-slot-id-467">How LynxDB decodes slot ID 467</a></h2>
+<p>LynxDB can encode a block’s coordinates in a single integer. A slab is exactly 4 MiB and the smallest slot is 64 KiB. That gives us 64 possible starting positions, so the position fits in six bits.</p>
+<p>Each of the cache’s 64 shards has its own slab directory. Within a shard, a hash bucket holds a hash and a 32-bit ID. This example combines the write and read paths and omits locking and key checks.</p>
+<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go">id <span class="token operator">:=</span> <span class="token punctuation">(</span><span class="token function">uint32</span><span class="token punctuation">(</span>p<span class="token punctuation">)</span> <span class="token operator">&lt;&lt;</span> <span class="token number">6</span><span class="token punctuation">)</span> <span class="token operator">|</span> <span class="token function">uint32</span><span class="token punctuation">(</span>slot<span class="token punctuation">)</span>
+
+<span class="token comment">// Decode the ID on lookup.</span>
+page <span class="token operator">:=</span> id <span class="token operator">>></span> <span class="token number">6</span>
+position <span class="token operator">:=</span> id <span class="token operator">&amp;</span> <span class="token number">63</span>
+meta <span class="token operator">:=</span> <span class="token operator">&amp;</span>s<span class="token punctuation">.</span>metaPages<span class="token punctuation">[</span>page<span class="token punctuation">]</span><span class="token punctuation">[</span>position<span class="token punctuation">]</span>
+off <span class="token operator">:=</span> <span class="token function">int</span><span class="token punctuation">(</span>position<span class="token punctuation">)</span> <span class="token operator">&lt;&lt;</span> <span class="token number">16</span>
+end <span class="token operator">:=</span> off <span class="token operator">+</span> <span class="token function">int</span><span class="token punctuation">(</span>meta<span class="token punctuation">.</span>dataLen<span class="token punctuation">)</span>
+view <span class="token operator">:=</span> s<span class="token punctuation">.</span>slabBufs<span class="token punctuation">[</span>page<span class="token punctuation">]</span><span class="token punctuation">[</span>off<span class="token punctuation">:</span>end<span class="token punctuation">:</span>end<span class="token punctuation">]</span></code></pre></figure>
+<p>Take ID 467. Shifting right by six gives slab 7. Masking with 63 gives slot 19. Multiply 19 by 65,536 and the first byte sits at offset 1,245,184. A metadata block can start there. A 256 KiB data block needs a whole frame, so it starts at a multiple of four slots.</p>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-head"><b>Decode slot ID 467</b><span>467 = 7 × 64 + 19</span></div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Slab number</b><span>467 &gt;&gt; 6</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Slab 7</b><span>4 MiB of bytes</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Slot number</b><span>467 &amp; 63</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Slot 19</b><span>19 × 64 KiB</span></div>
+</div>
+</div>
+<div class="fig-group">
+<div class="fig-head"><b>Inside slab 7</b><span>offset 1,245,184 B</span></div>
+<div class="fig-strip is-dense" aria-hidden="true" style="--cols:64"><div class="fig-blocks"><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-read"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i><i class="is-skip"></i></div></div>
+<ul class="fig-legend is-row"><li><i class="is-read"></i>Selected slot</li><li><i class="is-skip"></i>Other slots</li></ul>
+</div>
+</div>
+<figcaption>Each square represents 64 KiB. Slot 19 is the twentieth square because numbering starts at zero.</figcaption>
+</figure>
+<p>Notice the last <code class="nowrap">end</code> in the slice expression. It caps the view at the end of the block. Appending a byte forces Go to allocate a new backing array instead of overwriting the next slot. A caller can still write through the slice, so readers must treat the contents as read-only.</p>
+<p>The same design carries over to the bookkeeping. Each slot has a 64-byte record containing a value-type block key, a hash, a pin count, a frequency counter, a length, a generation and state flags. A page of 64 records takes 4 KiB and contains zero Go pointers. The shard keeps a pointer to that page.</p>
+<p>That’s a useful place to look during code review. Adding a single <code class="nowrap">string</code> field for debugging would give every record a pointer, even if the field were usually empty. A size assertion catches a larger record. It can miss a pointer that replaces an equally sized integer.</p>
+<h2 id="a-slice-can-stay-alive-and-still-be-wrong" tabindex="-1"><a class="heading-link" href="#a-slice-can-stay-alive-and-still-be-wrong">A slice can stay alive and still be wrong</a></h2>
+<p>Imagine a reader borrows slot 19 and hands the slice to a decoder. Meanwhile, the cache evicts that entry and fills slot 19 with another object. The decoder still holds a perfectly valid Go pointer. It’s reading somebody else’s data.</p>
+<p>The GC can keep the slab alive. Only the cache knows when it’s safe to reuse the slot.</p>
+<p>On a hit, <code class="nowrap">L1Cache.Get</code> takes a read lock on the relevant lane, checks the full key and slot state, then increments the pin count <strong>before</strong> dropping the lock. The returned handle owns that pin.</p>
+<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go">h<span class="token punctuation">,</span> ok <span class="token operator">:=</span> cache<span class="token punctuation">.</span><span class="token function">Get</span><span class="token punctuation">(</span>key<span class="token punctuation">)</span>
+<span class="token keyword">if</span> <span class="token operator">!</span>ok <span class="token punctuation">{</span>
+    <span class="token keyword">return</span> errMiss
+<span class="token punctuation">}</span>
+<span class="token keyword">defer</span> h<span class="token punctuation">.</span><span class="token function">Release</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+<span class="token keyword">return</span> <span class="token function">decodeIntoOwnedResult</span><span class="token punctuation">(</span>h<span class="token punctuation">.</span>Data<span class="token punctuation">)</span></code></pre></figure>
+<figure class="fig" data-animate>
+<div class="fig-panel">
+<div class="fig-head"><b>What protects a borrowed block?</b><span>One reader, one eviction</span></div>
+<div class="fig-cols">
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Pin under the lock</b><span>Check key and state</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Increment pin count</b><span>Then unlock</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Reuse is blocked</b><span>Reader holds a pin</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Decode and release</b><span>Reuse is safe</span></div>
+</div>
+<div class="fig-ladder" style="--ladder:minmax(0,1fr)">
+<div class="fig-box"><b>Unlock too early</b><span>Check key and state</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Unlock first</b><span>No reader pin yet</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box"><b>Slot can be reused</b><span>New bytes at the same address</span></div>
+<span class="fig-arrow fig-arrow--down"></span>
+<div class="fig-box is-none"><b>Pin arrives too late</b><span>Wrong block</span></div>
+</div>
+</div>
+</div>
+<figcaption>The first path shows LynxDB’s ordering. The second shows a possible race if we moved the increment outside the lock.</figcaption>
+</figure>
+<p>Unlocking before pinning would let an eviction slip between the two operations. The decoder also has to finish using the bytes before <code class="nowrap">Release</code> runs. If it returns a subslice of <code class="nowrap">h.Data</code>, the caller gets an unprotected view. For an asynchronous reader, acquire an independent handle with <code class="nowrap">Retain</code> while the first one is valid, or copy the bytes you need.</p>
+<h2 id="what-the-350-kib-result-measures" tabindex="-1"><a class="heading-link" href="#what-the-350-kib-result-measures">What the 350 KiB result measures</a></h2>
+<p>The <a href="https://github.com/lynxbase/lynxdb/pull/443">original LynxDB test report</a> recorded these process-wide deltas on an Apple M5 Pro with 48 GiB of RAM, running Go 1.27.5 on macOS/arm64.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>L1 slabs</th>
+<th style="text-align:right">Blocks</th>
+<th style="text-align:right">Scannable heap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>512 MiB</td>
+<td style="text-align:right">5,120</td>
+<td style="text-align:right">314 KiB</td>
+</tr>
+<tr>
+<td>4 GiB</td>
+<td style="text-align:right">47,104</td>
+<td style="text-align:right">350 KiB</td>
+</tr>
+</tbody>
+</table></div>
+<p>The larger test fills each shard with ten slabs of 64 KiB index blocks and six slabs of 256 KiB columnar blocks. Across 64 shards that’s 40,960 index blocks plus 6,144 data blocks. The test checks the slab byte count, starts 32 goroutines repeatedly pinning index blocks and forces five collections.</p>
+<p>The smaller test uses a different block mix. Subtracting the two results gives 36 KiB, but extrapolating that difference to a 64 GiB cache would be a guess. And the 27 KiB from our directory experiment leaves out the production cache’s shards, locks, eviction queues and readers.</p>
+<p>To run the larger regression test from the LynxDB repository, use an isolated host with at least 24 GiB of physical memory. The test skips under the race detector and in short mode.</p>
+<figure class="code code--term" data-lang="shell"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-shell"><span class="token assign-left variable">LYNXDB_TEST_4GIB</span><span class="token operator">=</span><span class="token number">1</span> go <span class="token builtin class-name">test</span> ./pkg/objstore/cache <span class="token parameter variable">-count</span><span class="token operator">=</span><span class="token number">1</span> <span class="token parameter variable">-v</span> <span class="token punctuation">\</span>
+  <span class="token parameter variable">-run</span> <span class="token string">'^TestL1GCScanAndSTW4GiBUnder32ConcurrentQueries$'</span></code></pre></figure>
+<p>Check the verbose output for <code class="nowrap">SKIP</code>. The test allows up to 2 MiB of additional scannable heap. The 350 KiB figure is one observed result.</p>
+<h2 id="try-it-with-256-mib-first" tabindex="-1"><a class="heading-link" href="#try-it-with-256-mib-first">Try it with 256 MiB first</a></h2>
+<p>Save this program as <code class="nowrap">scan.go</code>. It uses only the Go standard library and writes to every 4 KiB of payload.</p>
+<figure class="code" data-lang="go"><div class="code__bar"></div><pre class="code__pre" tabindex="0"><code class="language-go"><span class="token keyword">package</span> main
+
+<span class="token keyword">import</span> <span class="token punctuation">(</span>
+	<span class="token string">"flag"</span>
+	<span class="token string">"fmt"</span>
+	<span class="token string">"runtime"</span>
+	<span class="token string">"runtime/metrics"</span>
+<span class="token punctuation">)</span>
+
+<span class="token keyword">func</span> <span class="token function">sample</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">(</span><span class="token builtin">int64</span><span class="token punctuation">,</span> <span class="token builtin">int64</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
+	s <span class="token operator">:=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>metrics<span class="token punctuation">.</span>Sample<span class="token punctuation">{</span>
+		<span class="token punctuation">{</span>Name<span class="token punctuation">:</span> <span class="token string">"/gc/heap/live:bytes"</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+		<span class="token punctuation">{</span>Name<span class="token punctuation">:</span> <span class="token string">"/gc/scan/heap:bytes"</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+	<span class="token punctuation">}</span>
+	runtime<span class="token punctuation">.</span><span class="token function">GC</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+	runtime<span class="token punctuation">.</span><span class="token function">GC</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+	metrics<span class="token punctuation">.</span><span class="token function">Read</span><span class="token punctuation">(</span>s<span class="token punctuation">)</span>
+	<span class="token keyword">return</span> <span class="token function">int64</span><span class="token punctuation">(</span>s<span class="token punctuation">[</span><span class="token number">0</span><span class="token punctuation">]</span><span class="token punctuation">.</span>Value<span class="token punctuation">.</span><span class="token function">Uint64</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token function">int64</span><span class="token punctuation">(</span>s<span class="token punctuation">[</span><span class="token number">1</span><span class="token punctuation">]</span><span class="token punctuation">.</span>Value<span class="token punctuation">.</span><span class="token function">Uint64</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span>
+
+<span class="token keyword">func</span> <span class="token function">main</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
+	mib <span class="token operator">:=</span> flag<span class="token punctuation">.</span><span class="token function">Int</span><span class="token punctuation">(</span><span class="token string">"mib"</span><span class="token punctuation">,</span> <span class="token number">256</span><span class="token punctuation">,</span> <span class="token string">"payload MiB, multiple of 4"</span><span class="token punctuation">)</span>
+	kib <span class="token operator">:=</span> flag<span class="token punctuation">.</span><span class="token function">Int</span><span class="token punctuation">(</span><span class="token string">"kib"</span><span class="token punctuation">,</span> <span class="token number">4</span><span class="token punctuation">,</span> <span class="token string">"block KiB, divisor of 4096"</span><span class="token punctuation">)</span>
+	views <span class="token operator">:=</span> flag<span class="token punctuation">.</span><span class="token function">Bool</span><span class="token punctuation">(</span><span class="token string">"views"</span><span class="token punctuation">,</span> <span class="token boolean">false</span><span class="token punctuation">,</span> <span class="token string">"store slice headers instead of integer triples"</span><span class="token punctuation">)</span>
+	flag<span class="token punctuation">.</span><span class="token function">Parse</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+	<span class="token keyword">if</span> <span class="token operator">*</span>mib <span class="token operator">&lt;</span> <span class="token number">4</span> <span class="token operator">||</span> <span class="token operator">*</span>mib <span class="token operator">></span> <span class="token number">4096</span> <span class="token operator">||</span> <span class="token operator">*</span>mib<span class="token operator">%</span><span class="token number">4</span> <span class="token operator">!=</span> <span class="token number">0</span> <span class="token operator">||</span> <span class="token operator">*</span>kib <span class="token operator">&lt;=</span> <span class="token number">0</span> <span class="token operator">||</span> <span class="token number">4096</span><span class="token operator">%</span><span class="token operator">*</span>kib <span class="token operator">!=</span> <span class="token number">0</span> <span class="token punctuation">{</span>
+		<span class="token function">panic</span><span class="token punctuation">(</span><span class="token string">"use 4..4096 MiB in multiples of 4 and a positive divisor of 4096 KiB"</span><span class="token punctuation">)</span>
+	<span class="token punctuation">}</span>
+	<span class="token keyword">const</span> slab <span class="token operator">=</span> <span class="token number">4</span> <span class="token operator">&lt;&lt;</span> <span class="token number">20</span>
+	size <span class="token operator">:=</span> <span class="token operator">*</span>kib <span class="token operator">&lt;&lt;</span> <span class="token number">10</span>
+	n <span class="token operator">:=</span> <span class="token punctuation">(</span><span class="token operator">*</span>mib <span class="token operator">/</span> <span class="token number">4</span><span class="token punctuation">)</span> <span class="token operator">*</span> <span class="token punctuation">(</span>slab <span class="token operator">/</span> size<span class="token punctuation">)</span>
+	<span class="token function">sample</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+	l0<span class="token punctuation">,</span> s0 <span class="token operator">:=</span> <span class="token function">sample</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+	pool <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> <span class="token operator">*</span>mib<span class="token operator">/</span><span class="token number">4</span><span class="token punctuation">)</span>
+	<span class="token keyword">for</span> p <span class="token operator">:=</span> <span class="token keyword">range</span> pool <span class="token punctuation">{</span>
+		pool<span class="token punctuation">[</span>p<span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> slab<span class="token punctuation">)</span>
+		<span class="token keyword">for</span> i <span class="token operator">:=</span> <span class="token number">0</span><span class="token punctuation">;</span> i <span class="token operator">&lt;</span> slab<span class="token punctuation">;</span> i <span class="token operator">+=</span> <span class="token number">4096</span> <span class="token punctuation">{</span>
+			pool<span class="token punctuation">[</span>p<span class="token punctuation">]</span><span class="token punctuation">[</span>i<span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token number">1</span>
+		<span class="token punctuation">}</span>
+	<span class="token punctuation">}</span>
+	<span class="token keyword">var</span> index any
+	<span class="token keyword">if</span> <span class="token operator">*</span>views <span class="token punctuation">{</span>
+		v <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token builtin">byte</span><span class="token punctuation">,</span> n<span class="token punctuation">)</span>
+		<span class="token keyword">for</span> i <span class="token operator">:=</span> <span class="token keyword">range</span> v <span class="token punctuation">{</span>
+			p<span class="token punctuation">,</span> off <span class="token operator">:=</span> i<span class="token operator">/</span><span class="token punctuation">(</span>slab<span class="token operator">/</span>size<span class="token punctuation">)</span><span class="token punctuation">,</span> i<span class="token operator">%</span><span class="token punctuation">(</span>slab<span class="token operator">/</span>size<span class="token punctuation">)</span><span class="token operator">*</span>size
+			v<span class="token punctuation">[</span>i<span class="token punctuation">]</span> <span class="token operator">=</span> pool<span class="token punctuation">[</span>p<span class="token punctuation">]</span><span class="token punctuation">[</span>off <span class="token punctuation">:</span> off<span class="token operator">+</span>size <span class="token punctuation">:</span> off<span class="token operator">+</span>size<span class="token punctuation">]</span>
+		<span class="token punctuation">}</span>
+		index <span class="token operator">=</span> v
+	<span class="token punctuation">}</span> <span class="token keyword">else</span> <span class="token punctuation">{</span>
+		v <span class="token operator">:=</span> <span class="token function">make</span><span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token number">3</span><span class="token punctuation">]</span><span class="token builtin">int</span><span class="token punctuation">,</span> n<span class="token punctuation">)</span>
+		<span class="token keyword">for</span> i <span class="token operator">:=</span> <span class="token keyword">range</span> v <span class="token punctuation">{</span>
+			p<span class="token punctuation">,</span> off <span class="token operator">:=</span> i<span class="token operator">/</span><span class="token punctuation">(</span>slab<span class="token operator">/</span>size<span class="token punctuation">)</span><span class="token punctuation">,</span> i<span class="token operator">%</span><span class="token punctuation">(</span>slab<span class="token operator">/</span>size<span class="token punctuation">)</span><span class="token operator">*</span>size
+			v<span class="token punctuation">[</span>i<span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token number">3</span><span class="token punctuation">]</span><span class="token builtin">int</span><span class="token punctuation">{</span>p<span class="token punctuation">,</span> off<span class="token punctuation">,</span> size<span class="token punctuation">}</span>
+		<span class="token punctuation">}</span>
+		index <span class="token operator">=</span> v
+	<span class="token punctuation">}</span>
+	l1<span class="token punctuation">,</span> s1 <span class="token operator">:=</span> <span class="token function">sample</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+	runtime<span class="token punctuation">.</span><span class="token function">KeepAlive</span><span class="token punctuation">(</span>pool<span class="token punctuation">)</span>
+	runtime<span class="token punctuation">.</span><span class="token function">KeepAlive</span><span class="token punctuation">(</span>index<span class="token punctuation">)</span>
+	fmt<span class="token punctuation">.</span><span class="token function">Printf</span><span class="token punctuation">(</span><span class="token string">"%d,%d,%t,%d,%d,%d\n"</span><span class="token punctuation">,</span> <span class="token operator">*</span>mib<span class="token punctuation">,</span> <span class="token operator">*</span>kib<span class="token punctuation">,</span> <span class="token operator">*</span>views<span class="token punctuation">,</span> n<span class="token punctuation">,</span> l1<span class="token operator">-</span>l0<span class="token punctuation">,</span> s1<span class="token operator">-</span>s0<span class="token punctuation">)</span>
+<span class="token punctuation">}</span></code></pre></figure>
+<p>The two <code class="nowrap">KeepAlive</code> calls keep the slabs and directory reachable through the final collections. Otherwise the compiler could mark the directory dead before we measure it.</p>
+<p>Run each layout in a separate process so the first directory can’t affect the second measurement. Here’s one run with Go 1.27.5 on macOS/arm64.</p>
+<figure class="code code--term" data-lang="console"><div class="code__bar"><svg class="code__dots" viewBox="0 0 46 10" aria-hidden="true"><circle cx="5" cy="5" r="5"/><circle cx="23" cy="5" r="5"/><circle cx="41" cy="5" r="5"/></svg></div><pre class="code__pre" tabindex="0"><code class="language-console"><span class="t-p">$</span> <span class="t-cmd"><span class="t-c">go</span> build -o scan scan.go</span>
+<span class="t-p">$</span> <span class="t-cmd">GOMAXPROCS=2 ./scan -views=true</span>
+256,4,true,65536,270010112,1574568
+<span class="t-p">$</span> <span class="t-cmd">GOMAXPROCS=2 ./scan -views=false</span>
+256,4,false,65536,270010112,1792</code></pre></figure>
+<p>The columns are payload MiB, block KiB, whether the directory holds slices, block count, change in live bytes and change in scannable bytes. In this run the live heap grew by exactly the same amount in both processes. The last column differs by 1,572,776 bytes, about 1.5 MiB for 65,536 slice headers.</p>
+<p>To reproduce the larger rows, add <code class="nowrap">-mib 4096 -kib 4</code> or <code class="nowrap">-mib 4096 -kib 256</code> to both runs on a machine with ample free memory.</p>
+<h2 id="when-i-d-keep-the-slice-headers" tabindex="-1"><a class="heading-link" href="#when-i-d-keep-the-slice-headers">When I’d keep the slice headers</a></h2>
+<p>If my cache only held 16,384 large blocks, I’d happily spend 384 KiB on a directory of slices until a profile gave me a reason to do otherwise. For a database that already needs fixed slots for eviction and pinning, the integer ID earns its keep twice. It identifies the slot and keeps the directory pointer-free.</p>
+<p>There’s still a 4 GiB bill to pay. The slabs count toward live heap and the runtime’s memory limit. With little headroom under <code class="nowrap">GOMEMLIMIT</code>, frequent collections can consume CPU while reclaiming very little. <a href="https://go.dev/doc/gc-guide">Go’s GC guide</a> explains how heap growth and the memory limit interact.</p>
+<p>Before changing a cache, I’d hold its byte budget constant and halve the block size. Watch live heap and scannable heap separately. If the second grows with the entry count, inspect the directory. Then measure GC CPU and query latency under the same workload. Those last two measurements tell you whether the change was worth shipping.</p>
+
+  </article>
+  <p class="post__end"><a class="back-link" href="../"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M11 6H3M6.5 2.5 3 6l3.5 3.5"/></svg>All posts</a></p>
+</div>
+<aside class="more" aria-labelledby="more-h">
+  <div class="wrap">
+    <div class="more__head"><h2 id="more-h">More posts</h2><a class="link" href="../">All posts</a></div>
+    <div class="card-grid"><article class="card-post">
+  <div class="card-post__meta">
+    <p class="card-post__topic">LynxDB on S3 · 1</p>
+    <p class="post-meta"><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span>9 min read</p>
+  </div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../s3-storage/">Five S3 reads for a trace, zero on the second pass</a></h2><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+
+  </div>
+  <svg class="card-post__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+</article>
+<article class="card-post">
+  <div class="card-post__meta">
+    <p class="card-post__topic">LynxDB on S3 · 2</p>
+    <p class="post-meta"><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span>9 min read</p>
+  </div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../lake-indexing/">When can a Parquet indexer delete an SQS message?</a></h2><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+
+  </div>
+  <svg class="card-post__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+</article>
+<article class="card-post">
+  <div class="card-post__meta">
+    <p class="card-post__topic">LynxDB on S3 · 3</p>
+    <p class="post-meta"><time datetime="2026-12-25">25 December 2026</time><span class="post-meta__sep" aria-hidden="true"></span>8 min read</p>
+  </div>
+  <div class="card-post__text">
+    <h2 class="card-post__title"><a href="../serverless-logs/">When should a log query outlive its process?</a></h2><span class="byline">
+  <a class="byline__author" href="../@evgenii.orlov/" rel="author"><img class="avatar" src="../../img/eorlov-avatar.png" alt="" width="24" height="24">Evgenii Orlov</a>
+</span>
+
+  </div>
+  <svg class="card-post__arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>
+</article>
+
+    </div>
+  </div>
+</aside>
+
+</main>
+
+<footer class="footer closing blog-close" aria-label="Site links">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head">
+        <h2 id="close-h">Start with one log file</h2>
+        <p class="t-lead">Install the binary, then pipe a file into <code>lynxdb query</code>.</p>
+        <div class="close__row">
+          <div class="cmd close__cmd"><code>curl -fsSL https://lynxdb.org/install.sh | sh</code><button class="cmd__copy" type="button" data-copy aria-label="Copy the install command"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg></button></div>
+          <a class="btn btn--primary" href="../../#install">Install LynxDB<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo brand" href="../../"><img class="brand__mark" src="../../assets/brand/lynxdb-mark-paper.svg" alt="" width="22" height="30" loading="lazy">LynxDB</a>
+          <p class="footer__lede">Open-source, S3-native log analytics.<span class="footer__more"> One binary for the CLI and server.</span></p>
+          <div class="footer__contact">
+            <h3>Contact</h3>
+            <ul>
+              <li>General inquiries: <a href="mailto:contact@lynxdb.org">contact@lynxdb.org</a></li>
+              <li>Support: <a href="mailto:support@lynxdb.org">support@lynxdb.org</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="span-2 start-7 footer__col footer__col--product"><h3>Product</h3><ul><li><a href="../../#server">Web UI</a></li><li><a href="../../#benchmark">Benchmarks</a></li><li><a href="../../#ingest">S3 indexing</a></li><li><a href="../">Blog</a></li><li><a href="../../brand/">Brand kit</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="https://docs.lynxdb.org/docs/getting-started/quickstart">Quick start</a></li><li><a href="https://docs.lynxdb.org/docs/ppl/overview">PPL guide</a></li><li><a href="https://docs.lynxdb.org/docs/guides/ingest-data">Ingest data</a></li><li class="footer__more"><a href="https://docs.lynxdb.org/docs/api/overview">REST API</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Community</h3><ul><li><a href="https://github.com/lynxbase/lynxdb">GitHub</a></li><li><a href="https://discord.gg/RgggCFdgWK">Discord</a></li><li><a href="https://github.com/lynxbase/lynxdb/releases">Releases</a></li><li><a href="https://github.com/lynxbase/lynxdb/blob/main/CONTRIBUTING.md">Contributing</a></li><li class="footer__more"><a href="https://github.com/lynxbase/lynxdb/blob/main/SECURITY.md">Security</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 LynxDB &nbsp; <a href="https://github.com/lynxbase/lynxdb/blob/main/LICENSE">Apache 2.0</a> &nbsp; Product names and logos are trademarks of their owners.</span>
+        <nav class="policy-links" aria-label="Policies">
+          <a href="../../privacy/">Privacy policy</a>
+          <a href="../../cookies/">Cookie policy</a>
+          <button type="button" data-privacy-settings hidden>Cookie settings</button>
+          <a href="../../code-of-conduct/">Code of conduct</a>
+          <a href="../../trademark/">Trademark use</a>
+        </nav>
+        <nav class="footer__profiles" aria-label="LynxDB social accounts">
+          <a rel="me" href="https://bsky.app/profile/lynxdb.org">Bluesky</a>
+          <a rel="me" href="https://x.com/lynxdbhq">X (Twitter)</a>
+        </nav>
+        <a class="feed-link" href="../feed.xml">Blog feed</a>
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" role="status" data-copy-status></span>
+</footer>
+
+
+<script type="module" src="../blog.js"></script>
+</body>
+</html>
