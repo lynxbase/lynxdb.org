@@ -26,21 +26,21 @@ Run `lynxdb server` to ingest logs as they arrive. Keep recent data on NVMe and 
 
 LynxDB
 
-**20.4×** faster than ClickHouse
+**4.22×** faster than ClickHouse (70/71)
 
-16 warm queries on recent logs · 1 billion OpenTelemetry events
+1 billion OpenTelemetry events · 71 warm SQL queries, geometric mean
 
-[View results](https://benchmark.lynxdb.org/systems/searchbench?scale=1b&version=7791d8b)
+[View results](https://benchmark.lynxdb.org/systems/searchbench?scale=1b&version=27.1.1.16&metric=hot)
 
-Log scale · Lower is better
+Completed first · Log scale, lower is better
 
 LynxDB on AWS m6i.8xlarge · Peers on GCP n2-standard-32
 
 Methodology
 
-SearchBench Q68–83. Total of the fastest warm run for each query.
+SearchBench log-search subset (71 SQL queries: 32 count, 14 group-by, 16 recent-log, and 9 trace-join). Only SereneDB and LynxDB completed all 71 queries. SereneDB ranks first overall (×1.43 vs ×2.90, loading in 310 s vs 920 s) and leads on count (1.76 s vs 8.73 s) and group-by (2.25 s vs 5.06 s); LynxDB leads on trace joins (3.95 s vs 13.91 s), recent logs (126 ms vs 208 ms), and disk size (35.15 GiB vs 112.22 GiB). Each host had 32 vCPUs and approximately 128 GiB of RAM; CPU models and disks differed. Search time shows the geometric mean of relative warm query times ((t + 10 ms) / (best + 10 ms)); engines completing more queries rank first.
 
-LynxDB build 7791d8b, 27 December 2026. Query result caching was disabled. LynxDB uses indexes to skip blocks that cannot match a filter. [How block skipping works](https://lynxdb.org/blog/serverless-logs/#what-a-count-can-skip)
+LynxDB 27.1.1.16, 1 January 2027. Query result caching was disabled. LynxDB uses indexes to skip blocks that cannot match a filter. [How block skipping works](https://lynxdb.org/blog/serverless-logs/#what-a-count-can-skip)
 
 ## Search a petabyte of logs in S3
 
