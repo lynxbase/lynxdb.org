@@ -1,38 +1,43 @@
-// Snapshot of benchmark.lynxdb.org/api/v1/suites/{suite}?scale={scale}&version=7791d8b.
-// Each row holds the sum of warm query times (s), storage (bytes), and load time (s).
-// SearchBench uses the same 16 recent-log queries across engines, even on partial runs.
+// Snapshot of benchmark.lynxdb.org/api/v1/suites/{suite}?scale={scale}&version={version}.
+// Each row holds warm query time (geometric-mean score on SearchBench; total seconds elsewhere),
+// storage (bytes), load time (s), and completed queries when a suite has partial runs.
 const search = {
   suite: 'searchbench',
-  queries: '16 warm queries on recent logs',
+  version: '27.1.1.16',
+  build: 'LynxDB 27.1.1.16, 1 January 2027.',
+  relative: true,
+  totalQueries: 71,
+  queries: '71 warm SQL queries · geometric mean',
   machine: 'LynxDB on AWS m6i.8xlarge · Peers on GCP n2-standard-32',
-  method: 'SearchBench Q68–83. All engines completed these 16 queries. Each host had 32 vCPUs and approximately 128 GiB of RAM. CPU models and disks differed.',
 };
 const workloads = {
   logs: {
     ...search, scale: '1b', dataset: '1 billion OpenTelemetry events',
     rows: 1e9,
+    method: 'SearchBench log-search subset (71 SQL queries: 32 count, 14 group-by, 16 recent-log, and 9 trace-join). Only SereneDB and LynxDB completed all 71 queries. SereneDB ranks first overall (×1.43 vs ×2.90, loading in 310 s vs 920 s) and leads on count (1.76 s vs 8.73 s) and group-by (2.25 s vs 5.06 s); LynxDB leads on trace joins (3.95 s vs 13.91 s), recent logs (126 ms vs 208 ms), and disk size (35.15 GiB vs 112.22 GiB). Each host had 32 vCPUs and approximately 128 GiB of RAM; CPU models and disks differed.',
     results: {
-      LynxDB: [0.164061, 38133755859, 726.936],
-      SereneDB: [0.208, 120492957248, 309.557],
-      Quickwit: [0.940899, 137915568128, 6735.221],
-      VictoriaLogs: [1.67296, 53869102743, 5565.192],
-      ClickHouse: [3.353, 179451220292, 400.743],
-      'Elasticsearch DSL': [5.116335, 164514773135, 11911.485],
-      OpenSearch: [6.709478, 146603821835, 11593.821],
+      SereneDB: [1.434251, 120492957248, 309.557, 71],
+      LynxDB: [2.904606, 37741876313, 919.858, 71],
+      ClickHouse: [12.271461, 179451220292, 400.743, 70],
+      'Elasticsearch DSL': [4.64363, 164514773135, 11911.485, 67],
+      OpenSearch: [9.903395, 146603821835, 11593.821, 62],
+      Quickwit: [2.373234, 137915568128, 6735.221, 58],
+      VictoriaLogs: [29.22784, 53869102743, 5565.192, 57],
     },
   },
   archive: {
     ...search, scale: '10b', dataset: '10 billion OpenTelemetry events',
     rows: 1e10,
-    method: search.method + ' LynxDB sustained 95.4% of its 1B ingest rate at 10B. Three engines reported 10B results. LynxDB completed 64 of the full 71 queries.',
+    method: 'SearchBench log-search subset (71 SQL queries) across the three engines with 10B runs. SereneDB and LynxDB completed all 71 queries; ClickHouse completed 60 warm queries. SereneDB ranks first overall (×1.47 vs ×4.73, loading in 3,034 s vs 9,348 s) and leads on count (15.0 s vs 112.1 s), group-by (21.4 s vs 73.1 s), and recent logs (252 ms vs 328 ms); LynxDB leads on trace joins (43.3 s vs 344.4 s), stores 10B rows in 343.83 GiB vs 1,122.25 GiB, and sustains 98.4% of its 1B ingest rate. Each host had 32 vCPUs and approximately 128 GiB of RAM; CPU models and disks differed.',
     results: {
-      SereneDB: [0.252, 1205008745517, 3033.785],
-      LynxDB: [1.162308, 378321914100, 7621.68],
-      ClickHouse: [40.108, 1801826790194, 4054.769],
+      SereneDB: [1.465376, 1205008745517, 3033.785, 71],
+      LynxDB: [4.730464, 369182589441, 9348.489, 71],
+      ClickHouse: [19.635355, 1801826790194, 4054.769, 60],
     },
   },
   json: {
-    suite: 'jsonbench', scale: '1000m', dataset: '1 billion Bluesky JSON lines',
+    suite: 'jsonbench', version: '7791d8b', build: 'LynxDB build 7791d8b, 27 December 2026.',
+    scale: '1000m', dataset: '1 billion Bluesky JSON lines',
     queries: '5 warm queries', machine: 'AWS m6i.8xlarge · 32 vCPUs · 128 GiB RAM',
     rows: 999999241, input: 482.1e9, ingest: 459.3,
     method: 'JSONBench Q1–5. LynxDB rejected 759 malformed lines and flattened nested fields. Load time includes 459.3 s of ingestion and 723.35 s of compaction. Quickwit did not complete ingestion.',
@@ -45,7 +50,8 @@ const workloads = {
     },
   },
   hits: {
-    suite: 'clickbench', scale: '100m', dataset: '100 million web requests',
+    suite: 'clickbench', version: '7791d8b', build: 'LynxDB build 7791d8b, 27 December 2026.',
+    scale: '100m', dataset: '100 million web requests',
     queries: '43 warm queries', machine: 'AWS c8g.4xlarge · 16 vCPUs · 32 GiB RAM',
     rows: 99997497,
     method: 'ClickBench Q1–43 on 99,997,497 rows. LynxDB loaded 100 Parquet files on gp3 with background merges. ClickHouse used gp2. Both disks were configured for comparable throughput.',
@@ -71,25 +77,37 @@ let pinned = 'ClickHouse';
 function format(value) {
   if (metric === 'disk') return (value / 2**30).toLocaleString('en-US', {maximumFractionDigits: 2}) + ' GiB';
   if (metric === 'load') return Math.round(value).toLocaleString('en-US') + ' s';
+  if (workload.relative) return '×' + value.toFixed(2);
   return value < 1 ? Math.round(value * 1000) + ' ms' : value.toFixed(2) + ' s';
 }
 
 function compare(engine) {
   const column = metrics[metric];
-  const ratio = workload.results[engine][column] / workload.results.LynxDB[column];
-  const difference = Math.round(Math.abs(1 - 1 / ratio) * 100);
-  let amount = difference + '%';
+  const peer = workload.results[engine];
+  const ratio = peer[column] / workload.results.LynxDB[column];
+  let amount;
   let label;
   if (metric === 'disk') {
-    label = ratio > 1 ? 'less disk than' : 'more disk than';
+    amount = Math.round(Math.abs(1 - 1 / ratio) * 100) + '%';
+    label = (ratio > 1 ? 'less disk than ' : 'more disk than ') + engine;
   } else if (ratio < 1) {
-    label = metric === 'load' ? 'longer to load than' : 'more query time than';
+    const slower = 1 / ratio;
+    if (slower >= 1.5) {
+      amount = Number(slower.toPrecision(3)).toLocaleString('en-US') + '×';
+      label = (metric === 'load' ? 'slower to load than ' : 'slower than ') + engine;
+    } else {
+      amount = Math.round((slower - 1) * 100) + '%';
+      label = (metric === 'load' ? 'longer to load than ' : 'more query time than ') + engine;
+    }
   } else {
     amount = Number(ratio.toPrecision(3)).toLocaleString('en-US') + '×';
-    label = metric === 'load' ? 'faster to load than' : 'faster than';
+    label = (metric === 'load' ? 'faster to load than ' : 'faster than ') + engine;
+  }
+  if (metric === 'search' && workload.totalQueries && peer[3] < workload.totalQueries) {
+    label += ' (' + peer[3] + '/' + workload.totalQueries + ')';
   }
   find('.bench-result strong').textContent = amount;
-  find('.bench-result span').textContent = label + ' ' + engine;
+  find('.bench-result span').textContent = label;
   for (const row of rows.children) row.classList.toggle('compared', row.dataset.name === engine);
 }
 
@@ -123,30 +141,45 @@ function showStats() {
     list.append(group);
   }
   find('.bench-method').textContent = workload.method +
-    ' Search time sums the best warm run per query.' +
+    (workload.relative
+      ? ' Search time shows the geometric mean of relative warm query times ((t + 10 ms) / (best + 10 ms)); engines completing more queries rank first.'
+      : ' Search time sums the best warm run per query.') +
     (ingest ? ' The input rate uses 482.1 GB of uncompressed JSON before compaction.' : '');
+  const build = find('.bench-build');
+  if (build) build.textContent = workload.build;
 }
 
 function draw() {
-  const { results, suite, scale, machine, queries, dataset } = workload;
+  const { results, suite, scale, version, machine, queries, dataset, relative, totalQueries } = workload;
   const column = metrics[metric];
-  const data = Object.entries(results).map(([name, values]) => [name, values[column]]).sort((a,b) => a[1] - b[1]);
+  const showCompleted = metric === 'search' && Boolean(totalQueries);
+  const data = Object.entries(results)
+    .map(([name, values]) => [name, values[column], values[3] ?? totalQueries])
+    .sort((a, b) => (showCompleted ? b[2] - a[2] : 0) || a[1] - b[1]);
   // Use the same log axis for every bar, starting a factor of two below the minimum.
-  const base = data[0][1] / 2;
-  const range = Math.log(data.at(-1)[1] / base);
+  const values = data.map(([, value]) => value);
+  const base = Math.min(...values) / 2;
+  const range = Math.log(Math.max(...values) / base);
   rows.replaceChildren();
-  for (const [name, value] of data) {
+  for (const [name, value, completed] of data) {
     const self = name === 'LynxDB';
     const row = document.createElement(self ? 'div' : 'button');
     row.className = 'bench-row' + (self ? ' own' : '');
     row.dataset.name = name;
     row.innerHTML = '<span></span><i aria-hidden="true"></i><b></b>';
     row.firstChild.textContent = name;
-    row.lastChild.textContent = format(value);
+    if (showCompleted) {
+      const count = document.createElement('small');
+      count.textContent = completed + '/' + totalQueries;
+      row.lastChild.append(count, ' ' + format(value));
+    } else {
+      row.lastChild.textContent = format(value);
+    }
     row.style.setProperty('--extent', Math.log(value / base) / range);
     if (!self) {
       row.type = 'button';
-      row.setAttribute('aria-label', 'Compare LynxDB with ' + name + ', ' + format(value));
+      const summary = format(value) + (showCompleted ? ', ' + completed + ' of ' + totalQueries + ' queries' : '');
+      row.setAttribute('aria-label', 'Compare LynxDB with ' + name + ', ' + summary);
       row.onpointerenter = row.onfocus = () => compare(name);
       row.onpointerleave = row.onblur = () => compare(pinned);
       row.onclick = () => {
@@ -159,10 +192,13 @@ function draw() {
   }
   markPinned();
   compare(pinned);
+  find('.bench-toolbar > span').textContent = showCompleted && relative
+    ? 'Completed first · Log scale, lower is better'
+    : 'Log scale · Lower is better';
   find('.bench-workload').textContent = dataset + '\n' + (metric === 'search' ? queries : metric === 'load' ? 'Total load time' : 'Storage after loading');
   find('.bench-host').textContent = machine;
   find('.bench-source').href = 'https://benchmark.lynxdb.org/systems/' + suite +
-    '?scale=' + scale + '&version=7791d8b&metric=' + (metric === 'search' ? 'hot' : metric === 'disk' ? 'storage' : 'load');
+    '?scale=' + scale + '&version=' + version + '&metric=' + (metric === 'search' ? 'hot' : metric === 'disk' ? 'storage' : 'load');
   for (const button of section.querySelectorAll('[data-suite]')) {
     button.setAttribute('aria-pressed', workloads[button.dataset.suite] === workload);
   }
@@ -174,7 +210,7 @@ function draw() {
 for (const button of section.querySelectorAll('[data-suite]')) {
   button.onclick = () => {
     workload = workloads[button.dataset.suite];
-    pinned = 'ClickHouse';
+    if (!(pinned in workload.results)) pinned = 'ClickHouse';
     const url = new URL(location.href);
     url.searchParams.set('bench', workload.scale);
     history.replaceState(null, '', url);

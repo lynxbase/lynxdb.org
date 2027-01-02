@@ -78,7 +78,7 @@
   }
 </script>
 <link rel="stylesheet" href="texture.css">
-<link rel="stylesheet" href="benchmarks.css">
+<link rel="stylesheet" href="benchmarks.css?v=2">
 </head>
 <body>
 <header class="nav nav--centre">
@@ -325,11 +325,11 @@
         <div class="bench-summary">
           <div class="bench-name"><img src="assets/brand/lynxdb-mark-paper.svg" alt="" width="17" height="23">LynxDB</div>
           <div class="bench-result" aria-live="polite" aria-atomic="true">
-            <strong>20.4×</strong>
-            <span>faster than ClickHouse</span>
+            <strong>4.22×</strong>
+            <span>faster than ClickHouse (70/71)</span>
           </div>
-          <p class="bench-workload">16 warm queries on recent logs · 1 billion OpenTelemetry events</p>
-          <a class="link bench-source" href="https://benchmark.lynxdb.org/systems/searchbench?scale=1b&amp;version=7791d8b">View results</a>
+          <p class="bench-workload">1 billion OpenTelemetry events · 71 warm SQL queries, geometric mean</p>
+          <a class="link bench-source" href="https://benchmark.lynxdb.org/systems/searchbench?scale=1b&amp;version=27.1.1.16&amp;metric=hot">View results</a>
         </div>
         <div class="bench-chart" hidden>
           <div class="bench-toolbar">
@@ -338,7 +338,7 @@
               <button type="button" data-metric="disk" aria-pressed="false">Disk size</button>
               <button type="button" data-metric="load" aria-pressed="false">Load time</button>
             </div>
-            <span>Log scale · Lower is better</span>
+            <span>Completed first · Log scale, lower is better</span>
           </div>
           <div class="bench-rows" role="group" aria-label="Compare engines with LynxDB"></div>
         </div>
@@ -348,8 +348,8 @@
         <div class="bench-host">LynxDB on AWS m6i.8xlarge · Peers on GCP n2-standard-32</div>
         <details>
           <summary>Methodology</summary>
-          <p class="bench-method">SearchBench Q68–83. Total of the fastest warm run for each query.</p>
-          <p>LynxDB build 7791d8b, 27 December 2026. Query result caching was disabled. LynxDB uses indexes to skip blocks that cannot match a filter. <a href="blog/serverless-logs/#what-a-count-can-skip">How block skipping works</a></p>
+          <p class="bench-method">SearchBench log-search subset (71 SQL queries: 32 count, 14 group-by, 16 recent-log, and 9 trace-join). Only SereneDB and LynxDB completed all 71 queries. SereneDB ranks first overall (×1.43 vs ×2.90, loading in 310 s vs 920 s) and leads on count (1.76 s vs 8.73 s) and group-by (2.25 s vs 5.06 s); LynxDB leads on trace joins (3.95 s vs 13.91 s), recent logs (126 ms vs 208 ms), and disk size (35.15 GiB vs 112.22 GiB). Each host had 32 vCPUs and approximately 128 GiB of RAM; CPU models and disks differed. Search time shows the geometric mean of relative warm query times ((t + 10 ms) / (best + 10 ms)); engines completing more queries rank first.</p>
+          <p><span class="bench-build">LynxDB 27.1.1.16, 1 January 2027.</span> Query result caching was disabled. LynxDB uses indexes to skip blocks that cannot match a filter. <a href="blog/serverless-logs/#what-a-count-can-skip">How block skipping works</a></p>
         </details>
       </div>
     </div>
@@ -465,7 +465,7 @@
   </div>
 </footer>
 
-<script type="module" src="benchmarks.js"></script>
+<script type="module" src="benchmarks.js?v=2"></script>
 <script type="module" src="texture.js?v=4"></script>
 <script type="module" src="site.js?v=6"></script>
 <script type="module" src="assets/system.js"></script>

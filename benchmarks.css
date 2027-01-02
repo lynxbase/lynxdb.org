@@ -47,11 +47,13 @@
 .bench-chart { display:flex; flex-direction:column; }
 .bench-rows { display:grid; flex:1; margin-top:12px; }
 .bench-rows .bench-row {
-  display:grid; align-items:center; grid-template-columns:148px 1fr 102px;
+  display:grid; align-items:center; grid-template-columns:148px 1fr 118px;
   width:100%; min-height:43px; gap:20px; text-align:left;
 }
 .bench-row span { font-size:16px; font-weight:480; }
-.bench-row b { text-align:right; font:450 14px var(--font-mono); }
+.bench-row b { text-align:right; font:450 14px var(--font-mono); white-space:nowrap; }
+.bench-row b small { font-size:.86em; font-weight:400; color:var(--lx-600); margin-right:3px; }
+.bench-row.own b small { color:inherit; opacity:.72; }
 .bench-row i { display:block; height:14px; background:radial-gradient(circle, var(--line-strong) 1px, transparent 1px) 0 center / 4px 4px; }
 .bench-row i::before {
   content:""; display:block; height:100%; background:var(--peer);
@@ -83,7 +85,7 @@
 .bench-notes a { text-decoration:underline; text-underline-offset:3px; }
 #top #benchmark .bench-notes p { font-size:14px; line-height:1.55; flex-basis:100%; margin:0; max-width:90ch; color:var(--lx-700); }
 @media (max-width:1100px) {
-  .bench-rows .bench-row { gap:12px; grid-template-columns:138px 1fr 92px; }
+  .bench-rows .bench-row { gap:12px; grid-template-columns:138px 1fr 108px; }
   .bench-row b { font-size:13px; }
   .bench-toolbar > span { font-size:12px; }
 }
